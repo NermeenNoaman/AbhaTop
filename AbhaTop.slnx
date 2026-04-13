@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="AbhaTop.API/AbhaTop.API.csproj" />
+  <Project Path="AbhaTop.Application/AbhaTop.Application.csproj" />
+  <Project Path="AbhaTop.Domain/AbhaTop.Domain.csproj" />
+  <Project Path="AbhaTop.Infrastructure/AbhaTop.Infrastructure.csproj" />
+</Solution>

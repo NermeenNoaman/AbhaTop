@@ -1,0 +1,6 @@
+@AbhaTop.API_HostAddress = http://localhost:5262
+
+GET {{AbhaTop.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
