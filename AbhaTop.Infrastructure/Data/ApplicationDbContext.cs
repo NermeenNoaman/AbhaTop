@@ -1,17 +1,23 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using System;
+using System.Collections.Generic;
 namespace AbhaTop.Infrastructure.Data;
-using AbhaTop.Domain.Entities;
+using AbhaTop.Domain.Models;
+using AbhaTop.Domain.Models.Entities;
+using Microsoft.AspNetCore.Identity;
 
-public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser>
+public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, int>
 {
     public ApplicationDbContext()
     {
     }
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    {
+        optionsBuilder.ConfigureWarnings(warnings =>
+            warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
+    }
 
-    public virtual DbSet<RefreshToken> RefreshTokens { get; set; }
 
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options)
@@ -465,6 +471,8 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
         modelBuilder.Entity<RefreshToken>(entity =>
         {
+            entity.ToTable("RefreshTokens");
+
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.Created).HasColumnType("datetime");
             entity.Property(e => e.Expires).HasColumnType("datetime");
@@ -563,17 +571,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .HasColumnName("vehcleTypeEn");
         });
 
-        modelBuilder.Entity<User>(entity =>
-        {
-            entity.ToTable("User");
-
-            entity.Property(e => e.UserId).HasColumnName("userId");
-            entity.Property(e => e.Email).HasMaxLength(50);
-            entity.Property(e => e.Name).HasMaxLength(50);
-            entity.Property(e => e.Password).HasMaxLength(50);
-            entity.Property(e => e.Phone).HasMaxLength(50);
-            entity.Property(e => e.Role).HasMaxLength(50);
-        });
+        
 
         modelBuilder.Entity<Wallet>(entity =>
         {
