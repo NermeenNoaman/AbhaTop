@@ -10,7 +10,7 @@ namespace AbhaTop.Application.DTOs
     {
         public int Id { get; set; }
         public int UserId { get; set; }
-        public List<CartItemDTO> Items { get; set; } = new();
-        public decimal TotalPrice => Items.Sum(i => i.UnitPrice * i.Quantity);
+        public List<CartItemDTO> CartItems { get; set; } = new();
+        public decimal TotalPrice => CartItems.Sum(i => i.UnitPrice * i.Quantity);
     }
 }

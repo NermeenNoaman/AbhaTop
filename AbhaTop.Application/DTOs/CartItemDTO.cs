@@ -13,5 +13,9 @@ namespace AbhaTop.Application.DTOs
         public string EntityType { get; set; } = null!; // "Product", "Destination", etc.
         public int Quantity { get; set; }
         public decimal UnitPrice { get; set; }
+        public string? ProductNameAr { get; set; }
+        public string? ProductNameEn { get; set; }
+        public string? ProductImage { get; set; }
+        public decimal ItemTotal => Quantity * UnitPrice;
     }
 }

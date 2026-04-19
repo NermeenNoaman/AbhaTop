@@ -7,7 +7,9 @@ namespace AbhaTop.Domain.Interfaces
     {
         Task<Cart?> GetCartByUserIdAsync(int userId);
         Task AddItemToCartAsync(int userId, CartItem item);
+        Task UpdateItemQuantityAsync(int cartItemId, int newQuantity);
         Task RemoveItemFromCartAsync(int cartItemId);
         Task ClearCartAsync(int userId);
+        Task<int> CheckoutAsync(int userId, string paymentMethod);
     }
 }
