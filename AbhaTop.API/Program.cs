@@ -1,6 +1,9 @@
-﻿using AbhaTop.Domain.Models;
+using AbhaTop.Application.Mapping;
+using AbhaTop.Domain.Models;
+using AbhaTop.Domain.Entities;
+using AbhaTop.Domain.Interfaces;
 using AbhaTop.Infrastructure.Data;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+using AbhaTop.Infrastructure.Repositories;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -50,11 +53,14 @@ builder.Services.AddAuthentication(options =>
 });
 
 builder.Services.AddControllers();
+builder.Services.AddOpenApi();
+builder.Services.AddAutoMapper(typeof(MappingProfile));
+builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
+builder.Services.AddAutoMapper(typeof(MappingProfile).Assembly);
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(); 
-
-
-var app = builder.Build(); 
+builder.Services.AddSwaggerGen();
+builder.Services.AddScoped<ICartRepository, CartRepository>();
+builder.Services.AddScoped<ISystemSettingRepository, SystemSettingRepository>();
 
 
 if (app.Environment.IsDevelopment())
