@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using AbhaTop.Infrastructure.Data;
 using AbhaTop.Domain.Interfaces;
+using AbhaTop.Domain.Models.Entities;
 
 namespace AbhaTop.API.Controllers
 {

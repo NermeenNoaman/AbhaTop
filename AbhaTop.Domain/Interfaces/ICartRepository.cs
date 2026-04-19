@@ -1,5 +1,4 @@
-﻿using AbhaTop.Domain.Entities;
-using AbhaTop.Infrastructure.Data;
+﻿using AbhaTop.Domain.Models.Entities;
 
 namespace AbhaTop.Domain.Interfaces
 {

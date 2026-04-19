@@ -1,7 +1,6 @@
 ﻿using AbhaTop.Application.DTOs;
 using AbhaTop.Application.DTOs.AbhaTop.Application.DTOs;
-using AbhaTop.Domain.Entities;
-using AbhaTop.Infrastructure.Data;
+using AbhaTop.Domain.Models.Entities;
 using AutoMapper;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 
