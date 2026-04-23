@@ -1,6 +1,6 @@
 ﻿using AutoMapper;
 using Microsoft.AspNetCore.Mvc;
-using AbhaTop.Domain.Entities;
+using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Domain.Interfaces;
 using AbhaTop.Application.DTOs;
 using AbhaTop.Infrastructure.Data;

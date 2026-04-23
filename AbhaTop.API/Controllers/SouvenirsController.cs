@@ -1,6 +1,6 @@
 ﻿using AbhaTop.Application.DTOs;
 using AbhaTop.Application.DTOs.AbhaTop.Application.DTOs;
-using AbhaTop.Domain.Entities;
+using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Domain.Interfaces;
 using AbhaTop.Infrastructure.Data;
 using AutoMapper;

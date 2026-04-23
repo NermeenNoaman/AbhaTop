@@ -1,5 +1,5 @@
-﻿using AbhaTop.Domain.Entities;
-using AbhaTop.Domain.Interfaces;
+﻿using AbhaTop.Domain.Interfaces;
+using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 

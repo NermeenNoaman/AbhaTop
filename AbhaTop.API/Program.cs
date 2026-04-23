@@ -1,6 +1,5 @@
 using AbhaTop.Application.Mapping;
 using AbhaTop.Domain.Models;
-using AbhaTop.Domain.Entities;
 using AbhaTop.Domain.Interfaces;
 using AbhaTop.Infrastructure.Data;
 using AbhaTop.Infrastructure.Repositories;
@@ -9,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using AbhaTop.Infrastructure.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -22,8 +22,14 @@ builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
     options.Password.RequireDigit = true;
     options.Password.RequiredLength = 8;
     options.Password.RequireUppercase = true;
+    options.Password.RequireLowercase = true;      
+    options.Password.RequireNonAlphanumeric = true;
     options.User.RequireUniqueEmail = false;
     options.SignIn.RequireConfirmedEmail = false;
+
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+    options.Lockout.MaxFailedAccessAttempts = 5;
+    options.Lockout.AllowedForNewUsers = true;
 })
 .AddEntityFrameworkStores<ApplicationDbContext>()
 .AddDefaultTokenProviders();
@@ -63,6 +69,8 @@ builder.Services.AddScoped<ICartRepository, CartRepository>();
 builder.Services.AddScoped<ISystemSettingRepository, SystemSettingRepository>();
 
 
+var app = builder.Build();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -74,14 +82,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 
-using (var scope = app.Services.CreateScope())
-{
-    var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<ApplicationRole>>();
-    var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-    var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
 
-    await SeedData.SeedRolesAsync(roleManager);
-    await SeedData.SeedAdminAsync(userManager, configuration);
-}
 
 app.Run();

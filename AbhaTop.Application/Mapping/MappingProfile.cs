@@ -1,7 +1,6 @@
 ﻿using AbhaTop.Application.DTOs;
 using AbhaTop.Application.DTOs.AbhaTop.Application.DTOs;
-using AbhaTop.Domain.Entities;
-using AbhaTop.Infrastructure.Data;
+using AbhaTop.Domain.Models.Entities;
 using AutoMapper;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 
@@ -11,7 +10,14 @@ namespace AbhaTop.Application.Mapping
     {
         public MappingProfile()
         {
-            CreateMap<Destination, DestinationDTO>().ReverseMap();
+            CreateMap<Destination, DestinationResponseDto>()
+                    .ForMember(dest => dest.PhotoUrls,
+                    opt => opt.MapFrom(src =>
+                    src.EntitiesPhotos.Select(p => p.Photo).ToList()));
+
+            CreateMap<CreateDestinationDto, Destination>();
+            CreateMap<UpdateDestinationDto, Destination>();
+
             CreateMap<Cart, CartDTO>().ReverseMap();
             CreateMap<CartItem, CartItemDTO>().ReverseMap();
             CreateMap<Souvenir, SouvenirDTO>().ReverseMap();
