@@ -23,8 +23,14 @@ builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
     options.Password.RequireDigit = true;
     options.Password.RequiredLength = 8;
     options.Password.RequireUppercase = true;
+    options.Password.RequireLowercase = true;      
+    options.Password.RequireNonAlphanumeric = true;
     options.User.RequireUniqueEmail = false;
     options.SignIn.RequireConfirmedEmail = false;
+
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+    options.Lockout.MaxFailedAccessAttempts = 5;
+    options.Lockout.AllowedForNewUsers = true;
 })
 .AddEntityFrameworkStores<ApplicationDbContext>()
 .AddDefaultTokenProviders();
@@ -68,6 +74,8 @@ builder.Services.AddScoped<ISystemSettingRepository, SystemSettingRepository>();
 var app = builder.Build();
 // ============================================================
 
+var app = builder.Build();
+
 // 5. Configure the HTTP request pipeline (Middlewares)
 if (app.Environment.IsDevelopment())
 {
@@ -83,16 +91,6 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-// 6. Data Seeding (Admin & Roles)
-using (var scope = app.Services.CreateScope())
-{
-    var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<ApplicationRole>>();
-    var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-    var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
 
-    // Seed initial data
-    await SeedData.SeedRolesAsync(roleManager);
-    await SeedData.SeedAdminAsync(userManager, configuration);
-}
 
 app.Run();

@@ -1,7 +1,6 @@
 ﻿using AutoMapper;
 using Microsoft.AspNetCore.Mvc;
-using AbhaTop.Domain.Models; // Ensure this matches Hamsa's new structure
-using AbhaTop.Domain.Models.Entities; // If they are inside Entities folder
+using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Domain.Interfaces;
 using AbhaTop.Application.DTOs;
 using AbhaTop.Infrastructure.Data;

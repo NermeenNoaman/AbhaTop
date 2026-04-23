@@ -10,7 +10,14 @@ namespace AbhaTop.Application.Mapping
     {
         public MappingProfile()
         {
-            CreateMap<Destination, DestinationDTO>().ReverseMap();
+            CreateMap<Destination, DestinationResponseDto>()
+                    .ForMember(dest => dest.PhotoUrls,
+                    opt => opt.MapFrom(src =>
+                    src.EntitiesPhotos.Select(p => p.Photo).ToList()));
+
+            CreateMap<CreateDestinationDto, Destination>();
+            CreateMap<UpdateDestinationDto, Destination>();
+
             CreateMap<Cart, CartDTO>().ReverseMap();
             CreateMap<CartItem, CartItemDTO>().ReverseMap();
             CreateMap<Souvenir, SouvenirDTO>().ReverseMap();
