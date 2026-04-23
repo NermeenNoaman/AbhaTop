@@ -12,11 +12,12 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// 1. Connection String Configuration
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(connectionString));
 
+// 2. Identity Configuration (Hamsa's Work)
 builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
 {
     options.Password.RequireDigit = true;
@@ -34,8 +35,8 @@ builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
 .AddEntityFrameworkStores<ApplicationDbContext>()
 .AddDefaultTokenProviders();
 
+// 3. JWT & Authentication (Hamsa's Work)
 builder.Services.AddScoped<TokenService>();
-
 var jwtSettings = builder.Configuration.GetSection("JwtSettings");
 var key = Encoding.UTF8.GetBytes(jwtSettings["Key"]!);
 
@@ -58,19 +59,24 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
+// 4. Register Repositories & Tools (Nermeen's Work)
 builder.Services.AddControllers();
-builder.Services.AddOpenApi();
-builder.Services.AddAutoMapper(typeof(MappingProfile));
-builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
-builder.Services.AddAutoMapper(typeof(MappingProfile).Assembly);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+builder.Services.AddAutoMapper(typeof(MappingProfile).Assembly);
+
+builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
 builder.Services.AddScoped<ICartRepository, CartRepository>();
 builder.Services.AddScoped<ISystemSettingRepository, SystemSettingRepository>();
 
+// ============================================================
+// THE MISSING LINE: Building the app
+var app = builder.Build();
+// ============================================================
 
 var app = builder.Build();
 
+// 5. Configure the HTTP request pipeline (Middlewares)
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -78,8 +84,11 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+// IMPORTANT: Authentication must come BEFORE Authorization
 app.UseAuthentication();
 app.UseAuthorization();
+
 app.MapControllers();
 
 
