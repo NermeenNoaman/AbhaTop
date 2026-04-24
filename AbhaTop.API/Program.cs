@@ -68,13 +68,13 @@ builder.Services.AddAutoMapper(typeof(MappingProfile).Assembly);
 builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
 builder.Services.AddScoped<ICartRepository, CartRepository>();
 builder.Services.AddScoped<ISystemSettingRepository, SystemSettingRepository>();
+builder.Services.AddScoped<IDestinationRepository, DestinationRepository>();
 
 // ============================================================
 // THE MISSING LINE: Building the app
 var app = builder.Build();
 // ============================================================
 
-var app = builder.Build();
 
 // 5. Configure the HTTP request pipeline (Middlewares)
 if (app.Environment.IsDevelopment())

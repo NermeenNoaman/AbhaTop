@@ -1,4 +1,6 @@
-﻿namespace AbhaTop.Application.DTOs
+﻿
+namespace AbhaTop.Application.DTOs
+
 {
     public class DestinationDTO
     {

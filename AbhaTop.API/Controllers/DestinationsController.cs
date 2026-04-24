@@ -1,8 +1,10 @@
-using AbhaTop.Application.DTOs;
-using AbhaTop.Domain.Models.Entities;
+﻿using AbhaTop.Application.DTOs;
 using AbhaTop.Domain.Interfaces;
+using AbhaTop.Domain.Models.Entities;
+using AbhaTop.Domain.QueryParameters;
 using AbhaTop.Infrastructure.Data;
 using AutoMapper;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AbhaTop.API.Controllers
@@ -11,82 +13,83 @@ namespace AbhaTop.API.Controllers
     [ApiController]
     public class DestinationsController : ControllerBase
     {
-        private readonly IGenericRepository<Destination> _destinationRepo;
+        private readonly IDestinationRepository _destinationRepository;
         private readonly IMapper _mapper;
 
-        public DestinationsController(IGenericRepository<Destination> destinationRepo, IMapper mapper)
+        public DestinationsController(IDestinationRepository destinationRepository, IMapper mapper)
         {
-            _destinationRepo = destinationRepo;
+            _destinationRepository = destinationRepository;
             _mapper = mapper;
         }
-
-        // GET: api/Destinations
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<DestinationDTO>>> GetAllDestinations()
+        //[AllowAnonymous]
+        public async Task<IActionResult> GetAll([FromQuery] DestinationQueryParameters parameters)
         {
-            var destinations = await _destinationRepo.GetAllAsync();
-            var result = _mapper.Map<IEnumerable<DestinationDTO>>(destinations);
+            var (destinations, totalCount) = await _destinationRepository.GetAllWithPhotosAsync(parameters);
+            var destinationDtos = _mapper.Map<IEnumerable<DestinationResponseDto>>(destinations);
+            var result = new PagedResult<DestinationResponseDto>
+            {
+                Data = destinationDtos,
+                TotalCount = totalCount,
+                PageNumber = parameters.PageNumber,
+                PageSize = parameters.PageSize
+            };
+
             return Ok(result);
         }
 
-        // GET: api/Destinations/5
         [HttpGet("{id}")]
-        public async Task<ActionResult<DestinationDTO>> GetDestinationById(int id)
+        //[AllowAnonymous]
+        public async Task<IActionResult> GetById(int id)
         {
-            var destination = await _destinationRepo.GetByIdAsync(id);
-
+            var destination = await _destinationRepository.GetByIdWithPhotosAsync(id);
             if (destination == null)
-            {
-                return NotFound(new { Message = "Destination not found" });
-            }
+                return NotFound($"Destination with ID {id} not found.");
 
-            return Ok(_mapper.Map<DestinationDTO>(destination));
+            return Ok(_mapper.Map<DestinationResponseDto>(destination));
         }
 
-        // POST: api/Destinations
         [HttpPost]
-        public async Task<ActionResult<DestinationDTO>> CreateDestination([FromBody] DestinationDTO destinationDto)
+        //[Authorize(Roles = "Admin,Employee")]
+        public async Task<IActionResult> Create(CreateDestinationDto dto)
         {
-            if (destinationDto == null) return BadRequest();
+            var destination = _mapper.Map<Destination>(dto);
+            await _destinationRepository.AddAsync(destination);
 
-            // Map DTO to Entity
-            var destination = _mapper.Map<Destination>(destinationDto);
-
-            // Add and Save through Repository
-            await _destinationRepo.AddAsync(destination);
-
-            // Map back to DTO to return the created object with its New ID
-            var result = _mapper.Map<DestinationDTO>(destination);
-            return CreatedAtAction(nameof(GetDestinationById), new { id = result.Id }, result);
+            return CreatedAtAction(
+                nameof(GetById),
+                new { id = destination.Id },
+                _mapper.Map<DestinationResponseDto>(destination));
         }
 
-        // PUT: api/Destinations/5
         [HttpPut("{id}")]
-        public async Task<IActionResult> UpdateDestination(int id, [FromBody] DestinationDTO destinationDto)
+        //[Authorize(Roles = "Admin,Employee")]
+        public async Task<IActionResult> Update(int id, UpdateDestinationDto dto)
         {
-            if (id != destinationDto.Id) return BadRequest("ID mismatch");
+            var destination = await _destinationRepository.GetByIdAsync(id);
+            if (destination == null)
+                return NotFound($"Destination with ID {id} not found.");
 
-            var existingDestination = await _destinationRepo.GetByIdAsync(id);
-            if (existingDestination == null) return NotFound();
+            _mapper.Map(dto, destination);
+            _destinationRepository.Update(destination);
 
-            // Map updated values
-            _mapper.Map(destinationDto, existingDestination);
-
-            _destinationRepo.Update(existingDestination);
-
-            return NoContent();
+            return Ok(_mapper.Map<DestinationResponseDto>(destination));
         }
 
-        // DELETE: api/Destinations/5
         [HttpDelete("{id}")]
-        public async Task<IActionResult> DeleteDestination(int id)
+        //[Authorize(Roles = "Admin")]
+        public async Task<IActionResult> Delete(int id)
         {
-            var destination = await _destinationRepo.GetByIdAsync(id);
-            if (destination == null) return NotFound();
+            var destination = await _destinationRepository.GetByIdAsync(id);
+            if (destination == null)
+                return NotFound($"Destination with ID {id} not found.");
 
-            _destinationRepo.Delete(destination);
+            // ✅ Soft Delete
+            destination.IsDeleted = true;
+            _destinationRepository.Update(destination);
 
-            return NoContent();
+            return Ok(new { Message = "Destination deleted successfully." });
         }
+
     }
 }
