@@ -23,7 +23,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpGet]
-        //[AllowAnonymous]
+        [AllowAnonymous]
         public async Task<IActionResult> GetAll([FromQuery] FestivalQueryParameters parameters)
         {
             var (festivals, totalCount) = await _repository.GetAllWithPhotosAsync(parameters);
@@ -39,7 +39,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpGet("{id}")]
-        //[AllowAnonymous]
+        [AllowAnonymous]
         public async Task<IActionResult> GetById(int id)
         {
             var festival = await _repository.GetByIdWithPhotosAsync(id);
@@ -50,7 +50,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpPost]
-        //[Authorize(Roles = "Admin,Employee")]
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Create(CreateFestivalDto dto)
         {
             var festival = _mapper.Map<Festival>(dto);
@@ -62,7 +62,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpPut("{id}")]
-        //[Authorize(Roles = "Admin,Employee")]
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Update(int id, UpdateFestivalDto dto)
         {
             var festival = await _repository.GetByIdAsync(id);
@@ -76,13 +76,12 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpDelete("{id}")]
-        //[Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Delete(int id)
         {
             var festival = await _repository.GetByIdAsync(id);
             if (festival == null)
                 return NotFound($"Festival with ID {id} not found.");
-            // ✅ Soft Delete
             festival.IsDeleted = true;
             _repository.Update(festival);
 

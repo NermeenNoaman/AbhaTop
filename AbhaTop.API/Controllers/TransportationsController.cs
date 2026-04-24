@@ -51,7 +51,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpPost]
-        //[Authorize(Roles = "Admin,Employee")]
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Create(CreateTransportationDTO dto)
         {
             var transportation = _mapper.Map<Transportation>(dto);
@@ -63,7 +63,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpPut("{id}")]
-        //[Authorize(Roles = "Admin,Employee")]
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Update(int id, UpdateTransportationDTO dto)
         {
             var transportation = await _repository.GetByIdAsync(id);
@@ -77,7 +77,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpDelete("{id}")]
-        //[Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Delete(int id)
         {
             var transportation = await _repository.GetByIdAsync(id);

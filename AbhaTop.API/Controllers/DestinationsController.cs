@@ -22,7 +22,7 @@ namespace AbhaTop.API.Controllers
             _mapper = mapper;
         }
         [HttpGet]
-        //[AllowAnonymous]
+        [AllowAnonymous]
         public async Task<IActionResult> GetAll([FromQuery] DestinationQueryParameters parameters)
         {
             var (destinations, totalCount) = await _destinationRepository.GetAllWithPhotosAsync(parameters);
@@ -39,7 +39,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpGet("{id}")]
-        //[AllowAnonymous]
+        [AllowAnonymous]
         public async Task<IActionResult> GetById(int id)
         {
             var destination = await _destinationRepository.GetByIdWithPhotosAsync(id);
@@ -50,7 +50,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpPost]
-        //[Authorize(Roles = "Admin,Employee")]
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Create(CreateDestinationDto dto)
         {
             var destination = _mapper.Map<Destination>(dto);
@@ -63,7 +63,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpPut("{id}")]
-        //[Authorize(Roles = "Admin,Employee")]
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Update(int id, UpdateDestinationDto dto)
         {
             var destination = await _destinationRepository.GetByIdAsync(id);
@@ -77,14 +77,13 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpDelete("{id}")]
-        //[Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Delete(int id)
         {
             var destination = await _destinationRepository.GetByIdAsync(id);
             if (destination == null)
                 return NotFound($"Destination with ID {id} not found.");
 
-            // ✅ Soft Delete
             destination.IsDeleted = true;
             _destinationRepository.Update(destination);
 
