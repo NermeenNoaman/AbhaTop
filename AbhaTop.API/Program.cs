@@ -70,6 +70,7 @@ builder.Services.AddScoped<ICartRepository, CartRepository>();
 builder.Services.AddScoped<ISystemSettingRepository, SystemSettingRepository>();
 builder.Services.AddScoped<IDestinationRepository, DestinationRepository>();
 builder.Services.AddScoped<IFestivalRepository, FestivalRepository>();
+builder.Services.AddScoped<ITransportationRepository, TransportationRepository>();
 
 
 // ============================================================

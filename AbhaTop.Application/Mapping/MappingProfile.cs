@@ -26,6 +26,10 @@ namespace AbhaTop.Application.Mapping
             CreateMap<CreateFestivalDto, Festival>();
             CreateMap<UpdateFestivalDto, Festival>();
 
+            CreateMap<Transportation, TransportationResponseDTO>();
+            CreateMap<CreateTransportationDTO, Transportation>();
+            CreateMap<UpdateTransportationDTO, Transportation>();
+
             CreateMap<Cart, CartDTO>().ReverseMap();
             CreateMap<CartItem, CartItemDTO>().ReverseMap();
             CreateMap<Souvenir, SouvenirDTO>().ReverseMap();
