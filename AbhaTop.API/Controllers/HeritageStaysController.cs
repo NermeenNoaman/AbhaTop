@@ -85,7 +85,8 @@ namespace AbhaTop.API.Controllers
             if (heritageStay == null)
                 return NotFound($"Heritage Stay with ID {id} not found.");
 
-            _repository.Delete(heritageStay);
+            heritageStay.IsDeleted = true;
+            _repository.Update(heritageStay);
 
             return Ok(new { Message = "Heritage Stay deleted successfully." });
         }

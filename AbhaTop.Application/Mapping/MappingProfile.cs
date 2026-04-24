@@ -38,6 +38,14 @@ namespace AbhaTop.Application.Mapping
             CreateMap<CreateHeritageStayDto, HeritageStay>();
             CreateMap<UpdateHeritageStayDto, HeritageStay>();
 
+            CreateMap<Equipment, EquipmentResponseDto>()
+                .ForMember(dest => dest.PhotoUrls,
+                    opt => opt.MapFrom(src =>
+                        src.EntitiesPhotos.Select(p => p.Photo).ToList()));
+
+            CreateMap<CreateEquipmentDto, Equipment>();
+            CreateMap<UpdateEquipmentDto, Equipment>();
+
             CreateMap<Cart, CartDTO>().ReverseMap();
             CreateMap<CartItem, CartItemDTO>().ReverseMap();
             CreateMap<Souvenir, SouvenirDTO>().ReverseMap();
