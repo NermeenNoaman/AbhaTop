@@ -19,7 +19,7 @@ public partial class Festival
 
     public string AgeRange { get; set; } = null!;
 
-    public string Emage { get; set; } = null!;
+    public string Image { get; set; } = null!;
 
     public decimal TicketPrice { get; set; }
 
@@ -28,6 +28,8 @@ public partial class Festival
     public string DescriptionEn { get; set; } = null!;
 
     public string LocationEn { get; set; } = null!;
+
+    public bool IsDeleted { get; set; }
 
     public virtual ICollection<EntitiesPhoto> EntitiesPhotos { get; set; } = new List<EntitiesPhoto>();
 }

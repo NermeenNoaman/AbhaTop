@@ -310,7 +310,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         {
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.AgeRange).HasMaxLength(50);
-            entity.Property(e => e.Emage).HasColumnName("emage");
+            entity.Property(e => e.Image).HasColumnName("Image");
             entity.Property(e => e.EndDate).HasColumnType("datetime");
             entity.Property(e => e.LocationAr).HasMaxLength(200);
             entity.Property(e => e.LocationEn).HasMaxLength(50);
