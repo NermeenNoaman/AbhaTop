@@ -69,6 +69,11 @@ builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepositor
 builder.Services.AddScoped<ICartRepository, CartRepository>();
 builder.Services.AddScoped<ISystemSettingRepository, SystemSettingRepository>();
 builder.Services.AddScoped<IDestinationRepository, DestinationRepository>();
+builder.Services.AddScoped<IFestivalRepository, FestivalRepository>();
+builder.Services.AddScoped<ITransportationRepository, TransportationRepository>();
+builder.Services.AddScoped<IHeritageStayRepository, HeritageStayRepository>();
+builder.Services.AddScoped<IEquipmentRepository, EquipmentRepository>();
+
 
 // ============================================================
 // THE MISSING LINE: Building the app
