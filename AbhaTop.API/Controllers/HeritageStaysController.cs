@@ -2,10 +2,12 @@
 using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Domain.QueryParameters;
+using AbhaTop.Infrastructure.Data;
 using AutoMapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace AbhaTop.API.Controllers
 {
@@ -15,13 +17,16 @@ namespace AbhaTop.API.Controllers
     {
         private readonly IHeritageStayRepository _repository;
         private readonly IMapper _mapper;
+        private readonly ApplicationDbContext  _context;
 
         public HeritageStaysController(
             IHeritageStayRepository repository,
-            IMapper mapper)
+            IMapper mapper,
+            ApplicationDbContext context)
         {
             _repository = repository;
             _mapper = mapper;
+            _context = context;
         }
 
         [HttpGet]
@@ -78,7 +83,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpDelete("{id}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Delete(int id)
         {
             var heritageStay = await _repository.GetByIdAsync(id);
@@ -89,6 +94,35 @@ namespace AbhaTop.API.Controllers
             _repository.Update(heritageStay);
 
             return Ok(new { Message = "Heritage Stay deleted successfully." });
+        }
+
+        [HttpGet("deleted")]
+        [Authorize(Roles = "Admin,Employee")]
+        public async Task<IActionResult> GetDeleted()
+        {
+            var data = await _context.HeritageStays
+                .IgnoreQueryFilters()
+                .Where(h => h.IsDeleted)
+                .ToListAsync();
+
+            return Ok(_mapper.Map<IEnumerable<HeritageStayResponseDto>>(data));
+        }
+
+        [HttpPatch("restore/{id}")]
+        [Authorize(Roles = "Admin,Employee")]
+        public async Task<IActionResult> Restore(int id)
+        {
+            var heritageStay = await _context.HeritageStays
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(h => h.Id == id && h.IsDeleted);
+
+            if (heritageStay == null)
+                return NotFound($"Deleted heritage stay with ID {id} not found.");
+
+            heritageStay.IsDeleted = false;
+            _repository.Update(heritageStay);
+
+            return Ok(new { Message = "Heritage Stay restored successfully." });
         }
     }
 }

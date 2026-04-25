@@ -1,10 +1,12 @@
 ﻿using AbhaTop.Application.DTOs;
 using AbhaTop.Application.DTOs.AbhaTop.Application.DTOs;
-using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Domain.Interfaces;
+using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Infrastructure.Data;
 using AutoMapper;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace AbhaTop.API.Controllers
 {
@@ -14,15 +16,18 @@ namespace AbhaTop.API.Controllers
     {
         private readonly IGenericRepository<Souvenir> _souvenirRepo;
         private readonly IMapper _mapper;
+        private readonly ApplicationDbContext _context;
 
-        public SouvenirsController(IGenericRepository<Souvenir> souvenirRepo, IMapper mapper)
+        public SouvenirsController(IGenericRepository<Souvenir> souvenirRepo, IMapper mapper, ApplicationDbContext context)
         {
             _souvenirRepo = souvenirRepo;
             _mapper = mapper;
+            _context = context;
         }
 
         // 1. Get all souvenirs for the store
         [HttpGet]
+        [AllowAnonymous]
         public async Task<ActionResult<IEnumerable<SouvenirDTO>>> GetAll()
         {
             var items = await _souvenirRepo.GetAllAsync();
@@ -32,6 +37,7 @@ namespace AbhaTop.API.Controllers
 
         // 2. Add a new souvenir (Product)
         [HttpPost]
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<ActionResult<SouvenirDTO>> Create([FromBody] SouvenirDTO dto)
         {
             var item = _mapper.Map<Souvenir>(dto);
@@ -44,6 +50,7 @@ namespace AbhaTop.API.Controllers
         // 3. Update an existing souvenir (Price, Stock, etc.)
         // PUT: api/Souvenirs/5
         [HttpPut("{id}")]
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Update(int id, [FromBody] SouvenirDTO dto)
         {
             // Security check: Ensure the ID in URL matches the ID in the body
@@ -64,6 +71,7 @@ namespace AbhaTop.API.Controllers
 
         // 4. Delete a souvenir
         [HttpDelete("{id}")]
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Delete(int id)
         {
             var item = await _souvenirRepo.GetByIdAsync(id);
@@ -71,6 +79,35 @@ namespace AbhaTop.API.Controllers
 
             _souvenirRepo.Delete(item);
             return NoContent();
+        }
+
+        [HttpGet("deleted")]
+        [Authorize(Roles = "Admin,Employee")]
+        public async Task<IActionResult> GetDeleted()
+        {
+            var data = await _context.Souvenirs
+                .IgnoreQueryFilters()
+                .Where(t => t.IsDeleted)
+                .ToListAsync();
+
+            return Ok(_mapper.Map<IEnumerable<SouvenirDTO>>(data));
+        }
+
+        [HttpPatch("restore/{id}")]
+        [Authorize(Roles = "Admin,Employee")]
+        public async Task<IActionResult> Restore(int id)
+        {
+            var souvenir = await _context.Souvenirs
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(t => t.Id == id && t.IsDeleted);
+
+            if (souvenir == null)
+                return NotFound($"Deleted souvenir with ID {id} not found.");
+
+            souvenir.IsDeleted = false;
+            _souvenirRepo.Update(souvenir);
+
+            return Ok(new { Message = "Souvenir restored successfully." });
         }
     }
 }

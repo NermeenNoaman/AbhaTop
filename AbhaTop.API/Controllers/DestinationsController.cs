@@ -6,6 +6,7 @@ using AbhaTop.Infrastructure.Data;
 using AutoMapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace AbhaTop.API.Controllers
 {
@@ -15,11 +16,13 @@ namespace AbhaTop.API.Controllers
     {
         private readonly IDestinationRepository _destinationRepository;
         private readonly IMapper _mapper;
+        private readonly ApplicationDbContext _context;
 
-        public DestinationsController(IDestinationRepository destinationRepository, IMapper mapper)
+        public DestinationsController(IDestinationRepository destinationRepository, IMapper mapper,ApplicationDbContext context)
         {
             _destinationRepository = destinationRepository;
             _mapper = mapper;
+            _context = context;
         }
         [HttpGet]
         [AllowAnonymous]
@@ -77,7 +80,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpDelete("{id}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Delete(int id)
         {
             var destination = await _destinationRepository.GetByIdAsync(id);
@@ -88,6 +91,36 @@ namespace AbhaTop.API.Controllers
             _destinationRepository.Update(destination);
 
             return Ok(new { Message = "Destination deleted successfully." });
+        }
+
+        [HttpGet("deleted")]
+        [Authorize(Roles = "Admin,Employee")]
+        public async Task<IActionResult> GetDeleted()
+        {
+            var data = await _context.Destinations
+                .IgnoreQueryFilters()
+                .Where(d => d.IsDeleted)
+                .ToListAsync();
+
+            return Ok(_mapper.Map<IEnumerable<DestinationResponseDto>>(data));
+        }
+
+
+        [HttpPatch("restore/{id}")]
+        [Authorize(Roles = "Admin,Employee")]
+        public async Task<IActionResult> Restore(int id)
+        {
+            var destination = await _context.Destinations
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(d => d.Id == id && d.IsDeleted);
+
+            if (destination == null)
+                return NotFound($"Deleted destination with ID {id} not found.");
+
+            destination.IsDeleted = false;
+            _destinationRepository.Update(destination);
+
+            return Ok(new { Message = "Destination restored successfully." });
         }
 
     }

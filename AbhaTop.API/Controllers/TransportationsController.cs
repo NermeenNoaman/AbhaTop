@@ -2,9 +2,12 @@
 using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Domain.QueryParameters;
+using AbhaTop.Infrastructure.Data;
 using AutoMapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 
 namespace AbhaTop.API.Controllers
 {
@@ -14,13 +17,16 @@ namespace AbhaTop.API.Controllers
     {
         private readonly ITransportationRepository _repository;
         private readonly IMapper _mapper;
+        private readonly ApplicationDbContext _context;
 
         public TransportationsController(
             ITransportationRepository repository,
-            IMapper mapper)
+            IMapper mapper,
+            ApplicationDbContext context)
         {
             _repository = repository;
             _mapper = mapper;
+            _context = context;
         }
 
         [HttpGet]
@@ -77,7 +83,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpDelete("{id}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Delete(int id)
         {
             var transportation = await _repository.GetByIdAsync(id);
@@ -88,6 +94,35 @@ namespace AbhaTop.API.Controllers
             _repository.Update(transportation);
 
             return Ok(new { Message = "Transportation deleted successfully." });
+        }
+
+        [HttpGet("deleted")]
+        [Authorize(Roles = "Admin,Employee")]
+        public async Task<IActionResult> GetDeleted()
+        {
+            var data = await _context.Transportations
+                .IgnoreQueryFilters()
+                .Where(t => t.IsDeleted)
+                .ToListAsync();
+
+            return Ok(_mapper.Map<IEnumerable<TransportationResponseDTO>>(data));
+        }
+
+        [HttpPatch("restore/{id}")]
+        [Authorize(Roles = "Admin,Employee")]
+        public async Task<IActionResult> Restore(int id)
+        {
+            var transportation = await _context.Transportations
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(t => t.Id == id && t.IsDeleted);
+
+            if (transportation == null)
+                return NotFound($"Deleted transportation with ID {id} not found.");
+
+            transportation.IsDeleted = false;
+            _repository.Update(transportation);
+
+            return Ok(new { Message = "Transportation restored successfully." });
         }
     }
     }
