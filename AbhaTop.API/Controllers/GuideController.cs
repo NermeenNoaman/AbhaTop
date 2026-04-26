@@ -1,0 +1,332 @@
+﻿using AbhaTop.Application.DTOs;
+using AbhaTop.Domain.Models.Entities;
+using AbhaTop.Infrastructure.Data;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
+
+namespace AbhaTop.API.Controllers
+{
+    [Route("api/[controller]")]
+    [ApiController]
+    public class GuideController : ControllerBase
+    {
+        private readonly ApplicationDbContext _context;
+
+        public GuideController(ApplicationDbContext context)
+        {
+            _context = context;
+        }
+
+        // 1. فحص حالة المستخدم (للتوجيه في الفرونت إند)
+        [Authorize]
+        [HttpGet("check-my-status")]
+        public async Task<IActionResult> CheckMyStatus()
+        {
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
+            var userRoles = User.FindAll(ClaimTypes.Role).Select(r => r.Value).ToList();
+
+            if (userRoles.Contains("Tourist"))
+                return Ok(new { status = "Tourist", redirectTo = "/home" });
+
+            if (userRoles.Contains("TourGuide"))
+                return Ok(new { status = "ActiveGuide", redirectTo = "/guide-dashboard" });
+
+            if (userRoles.Contains("Pending"))
+            {
+                var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
+
+                if (guide == null || string.IsNullOrEmpty(guide.Tourismlicense))
+                {
+                    return Ok(new { status = "NeedData", redirectTo = "/complete-profile" });
+                }
+
+                if (guide.StartSubscription == null)
+                {
+                    return Ok(new { status = "NeedPayment", redirectTo = "/payment" });
+                }
+
+                return Ok(new { status = "WaitingAdmin", redirectTo = "/waiting-approval" });
+            }
+
+            return BadRequest(new { Message = "Role not recognized" });
+        }
+
+        // 2. إكمال بيانات المرشد
+        [Authorize(Roles = "Pending")]
+        [HttpPost("complete-profile")]
+        public async Task<IActionResult> CompleteProfile([FromBody] GuideCreateDTO dto)
+        {
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
+
+            if (guide == null)
+            {
+                guide = new Guide { UserId = userId };
+                _context.Guides.Add(guide);
+            }
+
+            guide.NameAr = dto.NameAr;
+            guide.NameEn = dto.NameEn;
+            guide.BioAr = dto.BioAr;
+            guide.BioEn = dto.BioEn;
+            guide.Tourismlicense = dto.Tourismlicense;
+            guide.Idphoto = dto.Idphoto;
+            guide.ProfilePhoto = dto.ProfilePhoto;
+
+            guide.LanguagesAr = string.Join(", ", dto.LanguagesAr);
+            guide.LanguagesEn = string.Join(", ", dto.LanguagesEn);
+            guide.CoverageAreaAr = string.Join(", ", dto.CoverageAreaAr);
+            guide.CoverageAreaEn = string.Join(", ", dto.CoverageAreaEn);
+            guide.SpecializationsAr = string.Join(", ", dto.SpecializationsAr);
+            guide.SpecializationsEn = string.Join(", ", dto.SpecializationsEn);
+
+            guide.IsApproved = false;
+            guide.Status = false;
+            guide.IsDeleted = false; // التأكد من أنه غير محذوف عند البدء
+
+            await _context.SaveChangesAsync();
+            return Ok(new { Message = "تم حفظ بياناتك بنجاح، بانتظار مراجعة الإدارة." });
+        }
+
+        // 3. دفع الاشتراك
+        [Authorize]
+        [HttpPost("pay-subscription")]
+        public async Task<IActionResult> PaySubscription()
+        {
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
+
+            if (guide == null) return NotFound(new { Message = "Guide profile not found." });
+
+            guide.StartSubscription = DateOnly.FromDateTime(DateTime.Now);
+            guide.SubscriptionExpiry = DateOnly.FromDateTime(DateTime.Now.AddYears(1));
+
+            await _context.SaveChangesAsync();
+            return Ok(new { Message = "تم استلام الدفع، بانتظار تفعيل الحساب من الإدارة." });
+        }
+
+        // 4. جلب البروفايل الذكي (مع استبعاد المحذوفين للعامة)
+        [AllowAnonymous]
+        [HttpGet("profile/{id}")]
+        public async Task<IActionResult> GetGuideProfile(int id)
+        {
+            var guide = await _context.Guides
+                .Include(g => g.User)
+                .FirstOrDefaultAsync(g => g.GuideId == id);
+
+            // لو المرشد محذوف، نمنع عرضه إلا لو اللي بيطلبه أدمن
+            if (guide == null) return NotFound(new { Message = "المرشد غير موجود" });
+
+            var userRoles = User.FindAll(ClaimTypes.Role).Select(r => r.Value).ToList();
+            if (guide.IsDeleted && !userRoles.Contains("Admin"))
+                return NotFound(new { Message = "هذا الحساب لم يعد متاحاً." });
+
+            var currentUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+            if (userRoles.Contains("Admin") || userRoles.Contains("Employee"))
+            {
+                return Ok(new
+                {
+                    guide.GuideId,
+                    guide.UserId,
+                    guide.NameAr,
+                    guide.NameEn,
+                    guide.BioAr,
+                    guide.BioEn,
+                    guide.Idphoto,
+                    guide.Tourismlicense,
+                    guide.LanguagesAr,
+                    guide.LanguagesEn,
+                    guide.CoverageAreaAr,
+                    guide.CoverageAreaEn,
+                    guide.SpecializationsAr,
+                    guide.SpecializationsEn,
+                    UserPhone = guide.User.PhoneNumber,
+                    guide.StartSubscription,
+                    guide.SubscriptionExpiry,
+                    guide.IsApproved,
+                    guide.IsDeleted
+                });
+            }
+
+            if (userRoles.Contains("TourGuide") && currentUserId == guide.UserId.ToString())
+            {
+                return Ok(new
+                {
+                    guide.GuideId,
+                    guide.NameAr,
+                    guide.NameEn,
+                    guide.BioAr,
+                    guide.BioEn,
+                    guide.LanguagesAr,
+                    guide.LanguagesEn,
+                    guide.SpecializationsAr,
+                    guide.SpecializationsEn,
+                    guide.CoverageAreaAr,
+                    guide.CoverageAreaEn,
+                    guide.Tourismlicense,
+                    guide.ProfilePhoto,
+                    guide.Status,
+                    guide.StartSubscription,
+                    guide.SubscriptionExpiry,
+                    UserPhone = guide.User.PhoneNumber
+                });
+            }
+
+            return Ok(new
+            {
+                guide.GuideId,
+                guide.NameAr,
+                guide.NameEn,
+                guide.BioAr,
+                guide.BioEn,
+                guide.LanguagesAr,
+                guide.LanguagesEn,
+                guide.SpecializationsAr,
+                guide.SpecializationsEn,
+                guide.Tourismlicense,
+                guide.ProfilePhoto,
+                guide.Status
+            });
+        }
+
+        // 5. تحديث الحالة (متاح/مشغول)
+        [Authorize(Roles = "TourGuide")]
+        [HttpPatch("update-status")]
+        public async Task<IActionResult> UpdateStatus([FromBody] bool isAvailable)
+        {
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
+
+            if (guide == null || guide.IsDeleted) return NotFound();
+
+            guide.Status = isAvailable;
+            await _context.SaveChangesAsync();
+
+            return Ok(new { Status = guide.Status, Message = (bool)guide.Status ? "أنت الآن متاح" : "أنت الآن مشغول" });
+        }
+
+        // 6. فلتر المرشدين (استبعاد المحذوفين)
+        [HttpGet("filter-guides")]
+        public async Task<IActionResult> FilterGuides([FromQuery] string? language, [FromQuery] string? specialization, [FromQuery] bool? onlyAvailable)
+        {
+            var query = _context.Guides.Where(g => g.IsApproved == true && g.IsDeleted == false).AsQueryable();
+
+            if (onlyAvailable == true) query = query.Where(g => g.Status == true);
+            if (!string.IsNullOrEmpty(language)) query = query.Where(g => g.LanguagesAr.Contains(language) || g.LanguagesEn.Contains(language));
+            if (!string.IsNullOrEmpty(specialization)) query = query.Where(g => g.SpecializationsAr.Contains(specialization) || g.SpecializationsEn.Contains(specialization));
+
+            var result = await query.Select(g => new {
+                g.GuideId,
+                g.NameAr,
+                g.NameEn,
+                g.ProfilePhoto,
+                g.Status
+            }).ToListAsync();
+
+            return Ok(result);
+        }
+
+        // 7. جلب كل المرشدين (استبعاد المحذوفين)
+        [AllowAnonymous]
+        [HttpGet("all-guides")]
+        public async Task<IActionResult> GetAllGuides()
+        {
+            var result = await _context.Guides
+                .Where(g => g.IsApproved == true && g.IsDeleted == false)
+                .Select(g => new {
+                    g.GuideId,
+                    g.NameAr,
+                    g.NameEn,
+                    g.ProfilePhoto,
+                    g.Status
+                }).ToListAsync();
+
+            return Ok(result);
+        }
+
+        // 8. حذف المرشد (Soft Delete + تعطيل حسابه في Identity)
+        [Authorize(Roles = "Admin")]
+        [HttpDelete("admin-delete-guide/{guideId}")]
+        public async Task<IActionResult> AdminDeleteGuide(int guideId)
+        {
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.GuideId == guideId);
+            if (guide == null) return NotFound(new { Message = "المرشد غير موجود" });
+
+            // تفعيل الـ Soft Delete
+            guide.IsDeleted = true;
+            guide.Status = false;
+
+            // تعطيل حساب المستخدم في Identity لمنعه من الدخول
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == guide.UserId);
+            if (user != null)
+            {
+                user.LockoutEnd = DateTimeOffset.MaxValue;
+            }
+
+            await _context.SaveChangesAsync();
+            return Ok(new { Message = "تم إيقاف حساب المرشد وإخفاؤه من النظام بنجاح." });
+        }
+
+        // 9. تعديل المرشد لبياناته بنفسه
+        [Authorize(Roles = "TourGuide")]
+        [HttpPut("update-my-profile")]
+        public async Task<IActionResult> UpdateMyProfile([FromBody] GuideCreateDTO dto)
+        {
+            var userIdString = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(userIdString)) return Unauthorized();
+            int userId = int.Parse(userIdString);
+
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
+            if (guide == null || guide.IsDeleted) return NotFound(new { Message = "لم يتم العثور على ملفك الشخصي." });
+
+            guide.NameAr = dto.NameAr; guide.NameEn = dto.NameEn;
+            guide.BioAr = dto.BioAr; guide.BioEn = dto.BioEn;
+            guide.ProfilePhoto = dto.ProfilePhoto;
+
+            if (dto.LanguagesAr != null) guide.LanguagesAr = string.Join(", ", dto.LanguagesAr);
+            if (dto.LanguagesEn != null) guide.LanguagesEn = string.Join(", ", dto.LanguagesEn);
+            if (dto.SpecializationsAr != null) guide.SpecializationsAr = string.Join(", ", dto.SpecializationsAr);
+            if (dto.SpecializationsEn != null) guide.SpecializationsEn = string.Join(", ", dto.SpecializationsEn);
+            if (dto.CoverageAreaAr != null) guide.CoverageAreaAr = string.Join(", ", dto.CoverageAreaAr);
+            if (dto.CoverageAreaEn != null) guide.CoverageAreaEn = string.Join(", ", dto.CoverageAreaEn);
+
+            await _context.SaveChangesAsync();
+            return Ok(new { Message = "تم تحديث بيانات بروفايلك بنجاح!" });
+        }
+
+        // 10. إحصائيات التقييم
+        [HttpGet("rating-stats/{guideId}")]
+        public async Task<IActionResult> GetGuideRatingStats(int guideId)
+        {
+            var reviewsQuery = _context.Reviews
+                .Where(r => _context.BookingDetails.Any(bd => bd.GuideID == guideId && bd.BookingNumber == r.BookingNumber));
+
+            var count = await reviewsQuery.CountAsync();
+            var average = count > 0 ? await reviewsQuery.AverageAsync(r => (double)r.Rate) : 0.0;
+
+            return Ok(new { GuideId = guideId, AverageRate = Math.Round(average, 1), TotalReviews = count });
+        }
+
+        // 11. جلب التعليقات
+        [HttpGet("reviews/{guideId}")]
+        public async Task<IActionResult> GetGuideReviews(int guideId)
+        {
+            var reviews = await _context.Reviews
+                .Where(r => _context.BookingDetails.Any(bd => bd.GuideID == guideId && bd.BookingNumber == r.BookingNumber))
+                .Include(r => r.User)
+                .Select(r => new GuideReviewResponseDTO
+                {
+                    UserName = r.User.FullName,
+                    Rate = r.Rate,
+                    ReviewText = r.ReviewText
+                })
+                .ToListAsync();
+
+            return Ok(reviews);
+        }
+    }
+}

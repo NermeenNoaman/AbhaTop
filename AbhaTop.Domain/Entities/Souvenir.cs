@@ -17,8 +17,6 @@ public partial class Souvenir
 
     public decimal Price { get; set; }
 
-    public short? Rating { get; set; }
-
     public bool IsDeleted { get; set; }
 
     public string TypeEn { get; set; } = null!;

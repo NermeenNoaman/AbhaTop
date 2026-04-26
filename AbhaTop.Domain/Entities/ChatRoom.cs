@@ -11,7 +11,7 @@ public partial class ChatRoom
 
     public int GuideId { get; set; }
 
-    public DateOnly CreatedAt { get; set; }
+    public DateTime CreatedAt { get; set; }
 
     public virtual User Guide { get; set; } = null!;
 

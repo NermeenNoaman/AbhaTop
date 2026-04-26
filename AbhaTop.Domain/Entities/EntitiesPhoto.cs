@@ -19,7 +19,6 @@ public partial class EntitiesPhoto
 
     public virtual Destination Entity { get; set; } = null!;
 
-    public virtual Event Entity1 { get; set; } = null!;
 
     public virtual Festival Entity2 { get; set; } = null!;
 

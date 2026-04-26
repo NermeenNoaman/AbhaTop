@@ -13,7 +13,7 @@ public partial class Message
 
     public string MessageBody { get; set; } = null!;
 
-    public DateOnly SentAt { get; set; }
+    public DateTime SentAt { get; set; }
 
     public virtual ChatRoom Room { get; set; } = null!;
 }

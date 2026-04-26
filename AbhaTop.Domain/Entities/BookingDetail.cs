@@ -22,7 +22,7 @@ public partial class BookingDetail
     public short? NoOfElderly { get; set; }
 
     public int? GuideId { get; set; }
-
+    public int GuideID { get; set; }
     public short? Quantity { get; set; }
 
     public decimal? InsuranceAmount { get; set; }
@@ -39,5 +39,4 @@ public partial class BookingDetail
 
     public virtual Transportation Entity4 { get; set; } = null!;
 
-    public virtual Activity EntityNavigation { get; set; } = null!;
 }
