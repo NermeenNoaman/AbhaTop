@@ -1,9 +1,10 @@
-﻿using AutoMapper;
-using Microsoft.AspNetCore.Mvc;
-using AbhaTop.Domain.Models.Entities;
+﻿using AbhaTop.Application.DTOs;
 using AbhaTop.Domain.Interfaces;
-using AbhaTop.Application.DTOs;
+using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Infrastructure.Data;
+using AutoMapper;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AbhaTop.API.Controllers
@@ -25,6 +26,7 @@ namespace AbhaTop.API.Controllers
 
         // 1. Get user's cart with product details
         [HttpGet("user/{userId}")]
+        [Authorize(Roles = "Tourist")]
         public async Task<ActionResult<CartDTO>> GetCart(int userId)
         {
             var cart = await _cartRepo.GetCartByUserIdAsync(userId);
@@ -50,6 +52,8 @@ namespace AbhaTop.API.Controllers
 
         // 2. Add item to cart
         [HttpPost("add")]
+        [Authorize(Roles = "Tourist")]
+
         public async Task<IActionResult> AddToCart([FromBody] CartItemDTO itemDto)
         {
             // Placeholder UserId until Authentication is fully integrated
@@ -72,6 +76,8 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpDelete("item/{cartItemId}")]
+        [Authorize(Roles = "Admin,Employee,Tourist")]
+
         public async Task<IActionResult> RemoveItem(int cartItemId)
         {
             await _cartRepo.RemoveItemFromCartAsync(cartItemId);
@@ -79,6 +85,8 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpDelete("clear/{userId}")]
+        [Authorize(Roles = "Admin,Employee,Tourist")]
+
         public async Task<IActionResult> ClearCart(int userId)
         {
             await _cartRepo.ClearCartAsync(userId);
@@ -86,6 +94,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpPost("checkout/{userId}")]
+        [Authorize(Roles = "Tourist")]
         public async Task<IActionResult> Checkout(int userId, [FromQuery] string paymentMethod = "Cash")
         {
             try

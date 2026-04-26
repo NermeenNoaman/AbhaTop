@@ -25,6 +25,7 @@ public class AdminController : ControllerBase
 
     // ── Get all pending requests ────────────────────────
     [HttpGet("pending")]
+    [Authorize(Roles = "Admin,Employee")]
     public async Task<IActionResult> GetPendingUsers()
     {
         var pendingUsers = await _userManager.GetUsersInRoleAsync("Pending");
@@ -41,6 +42,8 @@ public class AdminController : ControllerBase
 
     // ── Approve TourGuide ───────────────────────────────
     [HttpPost("approve/{userId}")]
+    [Authorize(Roles = "Admin,Employee")]
+
     public async Task<IActionResult> ApproveTourGuide(int userId)
     {
         var user = await _userManager.FindByIdAsync(userId.ToString());
@@ -59,6 +62,8 @@ public class AdminController : ControllerBase
 
     // ── Reject TourGuide ────────────────────────────────
     [HttpPost("reject/{userId}")]
+    [Authorize(Roles = "Admin,Employee")]
+
     public async Task<IActionResult> RejectUser(int userId)
     {
         var user = await _userManager.FindByIdAsync(userId.ToString());
@@ -78,6 +83,8 @@ public class AdminController : ControllerBase
 
     // ── Create Employee ─────────────────────────────────
     [HttpPost("create-employee")]
+    [Authorize(Roles = "Admin")]
+
     public async Task<IActionResult> CreateEmployee(CreateEmployeeDto dto)
     {
         var existingUser = await _userManager.FindByNameAsync(dto.PhoneNumber);

@@ -2,6 +2,7 @@
 using AbhaTop.Infrastructure.Data;
 using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models.Entities;
+using Microsoft.AspNetCore.Authorization;
 
 namespace AbhaTop.API.Controllers
 {
@@ -18,6 +19,7 @@ namespace AbhaTop.API.Controllers
 
         // GET: api/SystemSettings
         [HttpGet]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<SystemSetting>> GetSettings()
         {
             // Call repository to get the settings record
@@ -31,6 +33,7 @@ namespace AbhaTop.API.Controllers
 
         // PUT: api/SystemSettings
         [HttpPut]
+        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> UpdateSettings([FromBody] SystemSetting settings)
         {
             // The repository will handle both Creation (if null) and Update
