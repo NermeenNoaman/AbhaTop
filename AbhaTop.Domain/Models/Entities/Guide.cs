@@ -43,6 +43,8 @@ public partial class Guide
 
     public string SpecializationsAr { get; set; } = null!;
 
+    public bool IsDeleted { get; set; } = false;
+
     public virtual ICollection<BookingDetail> BookingDetails { get; set; } = new List<BookingDetail>();
 
     public virtual ICollection<GuideLanguage> GuideLanguages { get; set; } = new List<GuideLanguage>();

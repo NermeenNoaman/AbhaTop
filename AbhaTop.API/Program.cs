@@ -1,41 +1,44 @@
 using AbhaTop.Application.Mapping;
-using AbhaTop.Domain.Models;
 using AbhaTop.Domain.Interfaces;
+using AbhaTop.Domain.Models;
+using AbhaTop.Domain.Models.Entities; // تأكدي من المسار الصحيح للـ ApplicationUser
 using AbhaTop.Infrastructure.Data;
+using AbhaTop.Infrastructure.Hubs;
 using AbhaTop.Infrastructure.Repositories;
+using AbhaTop.Infrastructure.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
-using AbhaTop.Infrastructure.Services;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Connection String Configuration
+// 1. Database Configuration
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(connectionString));
+    options.UseSqlServer(connectionString,
+    sqlServerOptionsAction: sqlOptions =>
+    {
+        sqlOptions.EnableRetryOnFailure(
+            maxRetryCount: 5,
+            maxRetryDelay: TimeSpan.FromSeconds(30),
+            errorNumbersToAdd: null);
+    }));
 
-// 2. Identity Configuration (Hamsa's Work)
+// 2. Identity Configuration
 builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
 {
     options.Password.RequireDigit = true;
     options.Password.RequiredLength = 8;
     options.Password.RequireUppercase = true;
-    options.Password.RequireLowercase = true;      
-    options.Password.RequireNonAlphanumeric = true;
     options.User.RequireUniqueEmail = false;
     options.SignIn.RequireConfirmedEmail = false;
-
-    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
-    options.Lockout.MaxFailedAccessAttempts = 5;
-    options.Lockout.AllowedForNewUsers = true;
 })
 .AddEntityFrameworkStores<ApplicationDbContext>()
 .AddDefaultTokenProviders();
 
-// 3. JWT & Authentication (Hamsa's Work)
+// 3. JWT & Authentication
 builder.Services.AddScoped<TokenService>();
 var jwtSettings = builder.Configuration.GetSection("JwtSettings");
 var key = Encoding.UTF8.GetBytes(jwtSettings["Key"]!);
@@ -59,29 +62,34 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
-// 4. Register Repositories & Tools (Nermeen's Work)
-builder.Services.AddControllers();
+// 4. Register Services & Repositories
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
+    });
+
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddAutoMapper(typeof(MappingProfile).Assembly);
-
 builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
 builder.Services.AddScoped<ICartRepository, CartRepository>();
 builder.Services.AddScoped<ISystemSettingRepository, SystemSettingRepository>();
-builder.Services.AddScoped<IDestinationRepository, DestinationRepository>();
-builder.Services.AddScoped<IFestivalRepository, FestivalRepository>();
-builder.Services.AddScoped<ITransportationRepository, TransportationRepository>();
-builder.Services.AddScoped<IHeritageStayRepository, HeritageStayRepository>();
-builder.Services.AddScoped<IEquipmentRepository, EquipmentRepository>();
 
+// SignalR & CORS
+builder.Services.AddSignalR();
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowReactApp",
+        policy => policy.WithOrigins("http://localhost:5173")
+                          .AllowAnyMethod()
+                          .AllowAnyHeader()
+                          .AllowCredentials());
+});
 
-// ============================================================
-// THE MISSING LINE: Building the app
 var app = builder.Build();
-// ============================================================
 
-
-// 5. Configure the HTTP request pipeline (Middlewares)
+// 5. Configure the HTTP request pipeline (Middleware Order)
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -90,12 +98,30 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-// IMPORTANT: Authentication must come BEFORE Authorization
+// الترتيب هنا حيوي جداً
+app.UseCors("AllowReactApp");
+
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<ChatHub>("/chatHub");
 
-
+// 6. Data Seeding (قبل الـ Run النهائي)
+using (var scope = app.Services.CreateScope())
+{
+    var services = scope.ServiceProvider;
+    try
+    {
+        var roleManager = services.GetRequiredService<RoleManager<ApplicationRole>>();
+        var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
+        var configuration = services.GetRequiredService<IConfiguration>();
+    }
+    catch (Exception ex)
+    {
+        var logger = services.GetRequiredService<ILogger<Program>>();
+        logger.LogError(ex, "An error occurred during seeding data.");
+    }
+}
 
 app.Run();
