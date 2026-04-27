@@ -41,7 +41,16 @@ namespace AbhaTop.API.Controllers
             return Ok(result);
         }
 
+        [HttpGet("{id}")]
+        [AllowAnonymous]
+        public async Task<IActionResult> GetById(int id)
+        {
+            var destination = await _destinationRepository.GetByIdWithPhotosAsync(id);
+            if (destination == null)
+                return NotFound($"Destination with ID {id} not found.");
 
+            return Ok(_mapper.Map<DestinationResponseDto>(destination));
+        }
 
         [HttpPost]
         [Authorize(Roles = "Admin,Employee")]
@@ -50,7 +59,10 @@ namespace AbhaTop.API.Controllers
             var destination = _mapper.Map<Destination>(dto);
             await _destinationRepository.AddAsync(destination);
 
-            return Ok(_mapper.Map<DestinationResponseDto>(destination));
+            return CreatedAtAction(
+                nameof(GetById),
+                new { id = destination.Id },
+                _mapper.Map<DestinationResponseDto>(destination));
         }
 
         [HttpPut("{id}")]
