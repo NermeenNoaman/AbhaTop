@@ -45,16 +45,7 @@ namespace AbhaTop.API.Controllers
             });
         }
 
-        [HttpGet("{id}")]
-        [AllowAnonymous]
-        public async Task<IActionResult> GetById(int id)
-        {
-            var equipment = await _repository.GetByIdWithPhotosAsync(id);
-            if (equipment == null)
-                return NotFound($"Equipment with ID {id} not found.");
-
-            return Ok(_mapper.Map<EquipmentResponseDto>(equipment));
-        }
+        
 
         [HttpPost]
         [Authorize(Roles = "Admin,Employee")]
@@ -63,9 +54,7 @@ namespace AbhaTop.API.Controllers
             var equipment = _mapper.Map<Equipment>(dto);
             await _repository.AddAsync(equipment);
 
-            return CreatedAtAction(nameof(GetById),
-                new { id = equipment.Id },
-                _mapper.Map<EquipmentResponseDto>(equipment));
+            return Ok(_mapper.Map<EquipmentResponseDto>(equipment));
         }
 
         [HttpPut("{id}")]

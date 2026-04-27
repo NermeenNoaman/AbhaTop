@@ -45,16 +45,7 @@ namespace AbhaTop.API.Controllers
             });
         }
 
-        [HttpGet("{id}")]
-        [AllowAnonymous]
-        public async Task<IActionResult> GetById(int id)
-        {
-            var transportation = await _repository.GetByIdAsync(id);
-            if (transportation == null || transportation.IsDeleted)
-                return NotFound($"Transportation with ID {id} not found.");
-
-            return Ok(_mapper.Map<TransportationResponseDTO>(transportation));
-        }
+       
 
         [HttpPost]
         [Authorize(Roles = "Admin,Employee")]
@@ -63,9 +54,7 @@ namespace AbhaTop.API.Controllers
             var transportation = _mapper.Map<Transportation>(dto);
             await _repository.AddAsync(transportation);
 
-            return CreatedAtAction(nameof(GetById),
-                new { id = transportation.Id },
-                _mapper.Map<TransportationResponseDTO>(transportation));
+            return Ok(_mapper.Map<TransportationResponseDTO>(transportation));
         }
 
         [HttpPut("{id}")]
