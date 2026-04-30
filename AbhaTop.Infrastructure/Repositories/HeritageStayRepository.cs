@@ -24,7 +24,7 @@ namespace AbhaTop.Infrastructure.Repositories
             HeritageStayQueryParameters parameters)
         {
             var query = _context.HeritageStays
-                .Include(h => h.EntitiesPhotos)
+                .Include(h => h.EntitiesPhotos).Where(h => !h.IsDeleted)
                 .AsQueryable();
 
             // ── Search ──────────────────────────────────
