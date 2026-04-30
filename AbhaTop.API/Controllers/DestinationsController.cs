@@ -7,6 +7,7 @@ using AutoMapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 
 namespace AbhaTop.API.Controllers
 {
@@ -17,12 +18,13 @@ namespace AbhaTop.API.Controllers
         private readonly IDestinationRepository _destinationRepository;
         private readonly IMapper _mapper;
         private readonly ApplicationDbContext _context;
-
-        public DestinationsController(IDestinationRepository destinationRepository, IMapper mapper,ApplicationDbContext context)
+        private readonly IFileUploadService _fileUploadService;
+        public DestinationsController(IDestinationRepository destinationRepository, IMapper mapper,ApplicationDbContext context, IFileUploadService fileUploadService)
         {
             _destinationRepository = destinationRepository;
             _mapper = mapper;
             _context = context;
+            _fileUploadService = fileUploadService;
         }
         [HttpGet]
         [AllowAnonymous]
@@ -53,44 +55,70 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpPost]
-        [Authorize(Roles = "Admin,Employee")]
-        public async Task<IActionResult> Create(CreateDestinationDto dto)
+        [Authorize(Roles = "TourGuide")] // المرشد فقط هو من ينشئ
+        public async Task<IActionResult> Create([FromForm] CreateDestinationDto dto)
         {
-            var destination = _mapper.Map<Destination>(dto);
-            await _destinationRepository.AddAsync(destination);
+            // 1. جلب بيانات المرشد الحالي من الـ Token
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
 
-            return CreatedAtAction(
-                nameof(GetById),
-                new { id = destination.Id },
-                _mapper.Map<DestinationResponseDto>(destination));
+            if (guide == null) return Unauthorized("يجب أن تكون مرشداً مسجلاً لإضافة وجهة.");
+
+            var destination = _mapper.Map<Destination>(dto);
+            destination.GuideId = guide.GuideId; // ربط الوجهة بالمرشد الحالي
+
+            // 2. رفع الصورة
+            if (dto.PhotoFile != null)
+            {
+                destination.MainPhoto = await _fileUploadService.UploadImageAsync(dto.PhotoFile);
+            }
+
+            await _destinationRepository.AddAsync(destination);
+            return Ok(_mapper.Map<DestinationResponseDto>(destination));
         }
 
         [HttpPut("{id}")]
-        [Authorize(Roles = "Admin,Employee")]
-        public async Task<IActionResult> Update(int id, UpdateDestinationDto dto)
+        [Authorize(Roles = "TourGuide")]
+        public async Task<IActionResult> Update(int id, [FromForm] UpdateDestinationDto dto)
         {
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
             var destination = await _destinationRepository.GetByIdAsync(id);
-            if (destination == null)
-                return NotFound($"Destination with ID {id} not found.");
+
+            if (destination == null) return NotFound();
+
+            // تأكيد أن المرشد يحاول تعديل وجهته الخاصة وليس وجهة شخص آخر
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
+            if (destination.GuideId != guide?.GuideId) return Forbid("لا تملك صلاحية تعديل هذه الوجهة.");
 
             _mapper.Map(dto, destination);
-            _destinationRepository.Update(destination);
 
+            if (dto.PhotoFile != null)
+            {
+                destination.MainPhoto = await _fileUploadService.UploadImageAsync(dto.PhotoFile);
+            }
+
+            _destinationRepository.Update(destination);
             return Ok(_mapper.Map<DestinationResponseDto>(destination));
         }
 
         [HttpDelete("{id}")]
-        [Authorize(Roles = "Admin,Employee")]
+        [Authorize(Roles = "TourGuide,Admin")] // المرشد أو الأدمن يقدر يحذف
         public async Task<IActionResult> Delete(int id)
         {
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
             var destination = await _destinationRepository.GetByIdAsync(id);
-            if (destination == null)
-                return NotFound($"Destination with ID {id} not found.");
+            if (destination == null) return NotFound();
+
+            // فحص الصلاحية (صاحب الوجهة أو أدمن)
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
+            var userRoles = User.FindAll(ClaimTypes.Role).Select(r => r.Value).ToList();
+
+            if (destination.GuideId != guide?.GuideId && !userRoles.Contains("Admin"))
+                return Forbid();
 
             destination.IsDeleted = true;
             _destinationRepository.Update(destination);
-
-            return Ok(new { Message = "Destination deleted successfully." });
+            return Ok(new { Message = "تم حذف الوجهة بنجاح." });
         }
 
         [HttpGet("deleted")]
@@ -107,20 +135,23 @@ namespace AbhaTop.API.Controllers
 
 
         [HttpPatch("restore/{id}")]
-        [Authorize(Roles = "Admin,Employee")]
+        [Authorize(Roles = "TourGuide,Admin")]
         public async Task<IActionResult> Restore(int id)
         {
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
             var destination = await _context.Destinations
                 .IgnoreQueryFilters()
                 .FirstOrDefaultAsync(d => d.Id == id && d.IsDeleted);
 
-            if (destination == null)
-                return NotFound($"Deleted destination with ID {id} not found.");
+            if (destination == null) return NotFound();
+
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
+            if (destination.GuideId != guide?.GuideId && !User.IsInRole("Admin"))
+                return Forbid();
 
             destination.IsDeleted = false;
             _destinationRepository.Update(destination);
-
-            return Ok(new { Message = "Destination restored successfully." });
+            return Ok(new { Message = "تم استعادة الوجهة بنجاح." });
         }
 
     }

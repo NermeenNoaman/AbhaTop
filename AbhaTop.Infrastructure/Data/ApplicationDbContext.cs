@@ -50,13 +50,9 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
 
     public virtual DbSet<Guide> Guides { get; set; }
 
-    public virtual DbSet<GuideLanguage> GuideLanguages { get; set; }
-
     public virtual DbSet<HeritageStay> HeritageStays { get; set; }
 
     public virtual DbSet<Invoice> Invoices { get; set; }
-
-    public virtual DbSet<Language> Languages { get; set; }
 
     public virtual DbSet<Message> Messages { get; set; }
 
@@ -346,22 +342,6 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .HasConstraintName("FK_Guides_User");
         });
 
-        modelBuilder.Entity<GuideLanguage>(entity =>
-        {
-            entity.Property(e => e.Id).HasColumnName("id");
-            entity.Property(e => e.LangId).HasColumnName("LangID");
-
-            entity.HasOne(d => d.Guide).WithMany(p => p.GuideLanguages)
-                .HasForeignKey(d => d.GuideId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_GuideLanguages_Guides");
-
-            entity.HasOne(d => d.Lang).WithMany(p => p.GuideLanguages)
-                .HasForeignKey(d => d.LangId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_GuideLanguages_Languages");
-        });
-
         modelBuilder.Entity<HeritageStay>(entity =>
         {
             entity.ToTable("Heritage Stays");
@@ -405,21 +385,6 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .HasConstraintName("FK_Invoice_Orders");
         });
 
-        modelBuilder.Entity<Language>(entity =>
-        {
-            entity.Property(e => e.Titel).HasMaxLength(50);
-        });
-
-        modelBuilder.Entity<Message>(entity =>
-        {
-            entity.Property(e => e.Id).HasColumnName("id");
-            entity.Property(e => e.RoomId).HasColumnName("roomId");
-
-            entity.HasOne(d => d.Room).WithMany(p => p.Messages)
-                .HasForeignKey(d => d.RoomId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_Messages_ChatRooms");
-        });
 
         modelBuilder.Entity<Order>(entity =>
         {

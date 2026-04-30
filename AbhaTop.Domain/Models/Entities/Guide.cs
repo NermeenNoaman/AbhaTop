@@ -45,9 +45,9 @@ public partial class Guide
 
     public bool IsDeleted { get; set; } = false;
 
-    public virtual ICollection<BookingDetail> BookingDetails { get; set; } = new List<BookingDetail>();
+    public virtual ICollection<Destination> Destinations { get; set; } = new List<Destination>();
 
-    public virtual ICollection<GuideLanguage> GuideLanguages { get; set; } = new List<GuideLanguage>();
+    public virtual ICollection<BookingDetail> BookingDetails { get; set; } = new List<BookingDetail>();
 
     public virtual ICollection<TourPhoto> TourPhotos { get; set; } = new List<TourPhoto>();
 

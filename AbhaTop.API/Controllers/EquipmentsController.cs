@@ -1,4 +1,6 @@
-﻿using AbhaTop.Application.DTOs;
+﻿// AbhaTop.API/Controllers/EquipmentsController.cs
+
+using AbhaTop.Application.DTOs;
 using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Domain.QueryParameters;
@@ -18,15 +20,18 @@ namespace AbhaTop.API.Controllers
         private readonly IEquipmentRepository _repository;
         private readonly IMapper _mapper;
         private readonly ApplicationDbContext _context;
+        private readonly IFileUploadService _fileUploadService;
 
         public EquipmentsController(
             IEquipmentRepository repository,
             IMapper mapper,
-            ApplicationDbContext context)
+            ApplicationDbContext context,
+            IFileUploadService fileUploadService)
         {
             _repository = repository;
             _mapper = mapper;
             _context = context;
+            _fileUploadService = fileUploadService;
         }
 
         [HttpGet]
@@ -45,29 +50,40 @@ namespace AbhaTop.API.Controllers
             });
         }
 
-        
-
         [HttpPost]
         [Authorize(Roles = "Admin,Employee")]
-        public async Task<IActionResult> Create(CreateEquipmentDto dto)
+        public async Task<IActionResult> Create([FromForm] CreateEquipmentDto dto)
         {
             var equipment = _mapper.Map<Equipment>(dto);
-            await _repository.AddAsync(equipment);
 
+            // رفع الصورة وحفظ المسار في MainImage
+            if (dto.PhotoFile != null)
+            {
+                equipment.MainImage = await _fileUploadService.UploadImageAsync(dto.PhotoFile);
+            }
+
+            await _repository.AddAsync(equipment);
             return Ok(_mapper.Map<EquipmentResponseDto>(equipment));
         }
 
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin,Employee")]
-        public async Task<IActionResult> Update(int id, UpdateEquipmentDto dto)
+        public async Task<IActionResult> Update(int id, [FromForm] UpdateEquipmentDto dto)
         {
             var equipment = await _repository.GetByIdAsync(id);
             if (equipment == null)
                 return NotFound($"Equipment with ID {id} not found.");
 
+            // تحديث البيانات الأساسية
             _mapper.Map(dto, equipment);
-            _repository.Update(equipment);
 
+            // لو في صورة جديدة ارفعيها وحديثي الـ MainImage
+            if (dto.PhotoFile != null)
+            {
+                equipment.MainImage = await _fileUploadService.UploadImageAsync(dto.PhotoFile);
+            }
+
+            _repository.Update(equipment);
             return Ok(_mapper.Map<EquipmentResponseDto>(equipment));
         }
 

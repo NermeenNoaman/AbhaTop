@@ -1,6 +1,6 @@
-﻿
-namespace AbhaTop.Application.DTOs
+﻿using Microsoft.AspNetCore.Http;
 
+namespace AbhaTop.Application.DTOs
 {
     public class DestinationDTO
     {
@@ -14,14 +14,18 @@ namespace AbhaTop.Application.DTOs
         public decimal Price { get; set; }
     }
 
-    public class CreateDestinationDto : DestinationDTO { }
+    public class CreateDestinationDto : DestinationDTO
+    {
+        // لاستقبال ملف الصورة من الـ Swagger/Frontend
+        public IFormFile? PhotoFile { get; set; }
+    }
 
-    public class UpdateDestinationDto : DestinationDTO { }
+    public class UpdateDestinationDto : CreateDestinationDto { } // يورث عشان يسمح بتغيير الصورة
 
-    // للرد — بيضيف Id والصور
     public class DestinationResponseDto : DestinationDTO
     {
         public int Id { get; set; }
+        public int GuideId { get; set; } // عشان نعرف مين صاحب الوجهة
         public List<string> PhotoUrls { get; set; } = new();
     }
 }
