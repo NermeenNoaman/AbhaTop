@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Microsoft.AspNetCore.Http;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -20,9 +21,12 @@ namespace AbhaTop.Application.DTOs
         public DateTime StartDate { get; set; }
         public DateTime EndDate { get; set; }
     }
-    public class CreateFestivalDto : FestivalDTO { }
+    public class CreateFestivalDto : FestivalDTO
+    {
+        public IFormFile? File { get; set; }
+    }
 
-    public class UpdateFestivalDto : FestivalDTO { }
+    public class UpdateFestivalDto : CreateFestivalDto { }
 
     public class FestivalResponseDto : FestivalDTO
     {

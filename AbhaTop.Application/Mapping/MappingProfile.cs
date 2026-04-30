@@ -10,21 +10,26 @@ namespace AbhaTop.Application.Mapping
     {
         public MappingProfile()
         {
-            CreateMap<Destination, DestinationResponseDto>()
-                    .ForMember(dest => dest.PhotoUrls,
-                    opt => opt.MapFrom(src =>
-                    src.EntitiesPhotos.Select(p => p.Photo).ToList()));
+            CreateMap<CreateDestinationDto, Destination>()
+                 .ForSourceMember(src => src.PhotoFile, opt => opt.DoNotValidate())
+                 .ForMember(dest => dest.MainPhoto, opt => opt.Ignore());
 
-            CreateMap<CreateDestinationDto, Destination>();
-            CreateMap<UpdateDestinationDto, Destination>();
+            CreateMap<UpdateDestinationDto, Destination>()
+                .ForSourceMember(src => src.PhotoFile, opt => opt.DoNotValidate())
+                .ForMember(dest => dest.MainPhoto, opt => opt.Ignore());
 
             CreateMap<Festival, FestivalResponseDto>()
-                    .ForMember(dest => dest.PhotoUrls,
+                .ForMember(dest => dest.PhotoUrls,
                     opt => opt.MapFrom(src =>
-                    src.EntitiesPhotos.Select(p => p.Photo).ToList()));
+            src.EntitiesPhotos.Select(p => p.Photo).ToList()));
 
-            CreateMap<CreateFestivalDto, Festival>();
-            CreateMap<UpdateFestivalDto, Festival>();
+            CreateMap<CreateFestivalDto, Festival>()
+                .ForSourceMember(src => src.File, opt => opt.DoNotValidate())
+                .ForMember(dest => dest.Image, opt => opt.Ignore());
+
+            CreateMap<UpdateFestivalDto, Festival>()
+                .ForSourceMember(src => src.File, opt => opt.DoNotValidate())
+                .ForMember(dest => dest.Image, opt => opt.Ignore());
 
             CreateMap<Transportation, TransportationResponseDTO>();
             CreateMap<CreateTransportationDTO, Transportation>();
@@ -39,12 +44,17 @@ namespace AbhaTop.Application.Mapping
             CreateMap<UpdateHeritageStayDto, HeritageStay>();
 
             CreateMap<Equipment, EquipmentResponseDto>()
-                .ForMember(dest => dest.PhotoUrls,
-                    opt => opt.MapFrom(src =>
-                        src.EntitiesPhotos.Select(p => p.Photo).ToList()));
+               .ForMember(dest => dest.PhotoUrls,
+               opt => opt.MapFrom(src =>
+               src.EntitiesPhotos.Select(p => p.Photo).ToList()));
 
-            CreateMap<CreateEquipmentDto, Equipment>();
-            CreateMap<UpdateEquipmentDto, Equipment>();
+            CreateMap<CreateEquipmentDto, Equipment>()
+               .ForSourceMember(src => src.PhotoFile, opt => opt.DoNotValidate())
+               .ForMember(dest => dest.MainImage, opt => opt.Ignore());
+
+            CreateMap<UpdateEquipmentDto, Equipment>()
+               .ForSourceMember(src => src.PhotoFile, opt => opt.DoNotValidate())
+               .ForMember(dest => dest.MainImage, opt => opt.Ignore());
 
             CreateMap<Cart, CartDTO>().ReverseMap();
             CreateMap<CartItem, CartItemDTO>().ReverseMap();
