@@ -1,7 +1,7 @@
 using AbhaTop.Application.Mapping;
 using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models;
-using AbhaTop.Domain.Models.Entities; // تأكدي من المسار الصحيح للـ ApplicationUser
+using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Infrastructure.Data;
 using AbhaTop.Infrastructure.Hubs;
 using AbhaTop.Infrastructure.Repositories;
@@ -75,6 +75,8 @@ builder.Services.AddAutoMapper(typeof(MappingProfile).Assembly);
 builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
 builder.Services.AddScoped<ICartRepository, CartRepository>();
 builder.Services.AddScoped<ISystemSettingRepository, SystemSettingRepository>();
+builder.Services.Configure<CloudinarySettings>(builder.Configuration.GetSection("CloudinarySettings"));
+builder.Services.AddScoped<IFileUploadService, FileUploadService>();
 
 // SignalR & CORS
 builder.Services.AddSignalR();
