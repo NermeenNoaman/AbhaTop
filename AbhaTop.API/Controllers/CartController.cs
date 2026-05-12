@@ -25,12 +25,14 @@ namespace AbhaTop.API.Controllers
         }
 
         // 1. Get user's cart with product details
-        [HttpGet("user/{userId}")]
+        [HttpGet("my-cart")]
         [Authorize(Roles = "Tourist")]
-        public async Task<ActionResult<CartDTO>> GetCart(int userId)
+        public async Task<IActionResult> GetMyCart()
         {
+            var userId = int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier).Value);
+
             var cart = await _cartRepo.GetCartByUserIdAsync(userId);
-            if (cart == null) return NotFound(new { Message = "Cart is empty" });
+            if (cart == null) return Ok(new CartDTO());
 
             var cartDto = _mapper.Map<CartDTO>(cart);
 
@@ -47,24 +49,24 @@ namespace AbhaTop.API.Controllers
                     }
                 }
             }
+
             return Ok(cartDto);
         }
 
         // 2. Add item to cart
         [HttpPost("add")]
         [Authorize(Roles = "Tourist")]
-
         public async Task<IActionResult> AddToCart([FromBody] CartItemDTO itemDto)
         {
-            // Placeholder UserId until Authentication is fully integrated
-            int userId = 1;
+            var userId = int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier).Value);
 
-            // Mapping to the new CartItem model location
             var item = _mapper.Map<CartItem>(itemDto);
             await _cartRepo.AddItemToCartAsync(userId, item);
 
             return Ok(new { Message = "Item added to cart successfully" });
         }
+
+
 
         [HttpPut("update-quantity/{cartItemId}")]
         public async Task<IActionResult> UpdateQuantity(int cartItemId, [FromQuery] int quantity)
@@ -84,22 +86,28 @@ namespace AbhaTop.API.Controllers
             return Ok(new { Message = "Item removed successfully" });
         }
 
-        [HttpDelete("clear/{userId}")]
-        [Authorize(Roles = "Admin,Employee,Tourist")]
-
-        public async Task<IActionResult> ClearCart(int userId)
+        // 5. Clear the Cart
+        [HttpDelete("clear")]
+        [Authorize(Roles = "Tourist")]
+        public async Task<IActionResult> ClearCart()
         {
+            var userId = int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier).Value);
+
             await _cartRepo.ClearCartAsync(userId);
             return Ok(new { Message = "Cart cleared successfully" });
         }
 
-        [HttpPost("checkout/{userId}")]
+
+        [HttpPost("checkout")]
         [Authorize(Roles = "Tourist")]
-        public async Task<IActionResult> Checkout(int userId, [FromQuery] string paymentMethod = "Cash")
+        public async Task<IActionResult> Checkout([FromQuery] string paymentMethod = "Cash")
         {
             try
             {
-                var orderNumber = await _cartRepo.CheckoutAsync(userId, paymentMethod);
+                var userIdFromToken = int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier).Value);
+
+                var orderNumber = await _cartRepo.CheckoutAsync(userIdFromToken, paymentMethod);
+
                 return Ok(new { Message = "Order created successfully!", OrderNumber = orderNumber });
             }
             catch (Exception ex)

@@ -18,15 +18,18 @@ namespace AbhaTop.API.Controllers
         private readonly ITransportationRepository _repository;
         private readonly IMapper _mapper;
         private readonly ApplicationDbContext _context;
+        private readonly IFileUploadService _fileUploadService;
 
         public TransportationsController(
             ITransportationRepository repository,
             IMapper mapper,
-            ApplicationDbContext context)
+            ApplicationDbContext context,
+            IFileUploadService fileUploadService)
         {
             _repository = repository;
             _mapper = mapper;
             _context = context;
+            _fileUploadService = fileUploadService;
         }
 
         [HttpGet]
@@ -49,25 +52,37 @@ namespace AbhaTop.API.Controllers
 
         [HttpPost]
         [Authorize(Roles = "Admin,Employee")]
-        public async Task<IActionResult> Create(CreateTransportationDTO dto)
+        public async Task<IActionResult> Create([FromForm] CreateTransportationDTO dto) // استخدام [FromForm]
         {
             var transportation = _mapper.Map<Transportation>(dto);
-            await _repository.AddAsync(transportation);
 
+            if (dto.File != null)
+            {
+                // رفع الصورة للمجلد المحلي (SmarterASP)
+                transportation.MainImage = await _fileUploadService.UploadImageAsync(dto.File);
+            }
+
+            await _repository.AddAsync(transportation);
             return Ok(_mapper.Map<TransportationResponseDTO>(transportation));
         }
 
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin,Employee")]
-        public async Task<IActionResult> Update(int id, UpdateTransportationDTO dto)
+        public async Task<IActionResult> Update(int id, [FromForm] UpdateTransportationDTO dto) // استخدام [FromForm]
         {
             var transportation = await _repository.GetByIdAsync(id);
             if (transportation == null || transportation.IsDeleted)
                 return NotFound($"Transportation with ID {id} not found.");
 
             _mapper.Map(dto, transportation);
-            _repository.Update(transportation);
 
+            if (dto.File != null)
+            {
+                // تحديث الصورة لو المسؤول رفع صورة جديدة
+                transportation.MainImage = await _fileUploadService.UploadImageAsync(dto.File);
+            }
+
+            _repository.Update(transportation);
             return Ok(_mapper.Map<TransportationResponseDTO>(transportation));
         }
 

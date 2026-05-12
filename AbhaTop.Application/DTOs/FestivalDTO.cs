@@ -1,9 +1,4 @@
 ﻿using Microsoft.AspNetCore.Http;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace AbhaTop.Application.DTOs
 {
@@ -16,13 +11,21 @@ namespace AbhaTop.Application.DTOs
         public string LocationAr { get; set; } = null!;
         public string LocationEn { get; set; } = null!;
         public string AgeRange { get; set; } = null!;
-        public string Image { get; set; } = null!;
+
+        // رجعي دي هنا عشان الـ Response يعرف يرجعها للفرونت إند
+        public string? Image { get; set; }
+
         public decimal TicketPrice { get; set; }
         public DateTime StartDate { get; set; }
         public DateTime EndDate { get; set; }
     }
+
     public class CreateFestivalDto : FestivalDTO
     {
+        // هنا بنعمل Ignore عشان المستخدم ميملاهاش في الـ Swagger وقت الكريت
+        [System.Text.Json.Serialization.JsonIgnore]
+        public new string? Image { get; set; }
+
         public IFormFile? File { get; set; }
     }
 

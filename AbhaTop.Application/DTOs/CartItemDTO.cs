@@ -10,7 +10,7 @@ namespace AbhaTop.Application.DTOs
     {
         public int Id { get; set; }
         public int EntityId { get; set; }
-        public string EntityType { get; set; } = null!; // "Product", "Destination", etc.
+        public string EntityType { get; set; } = null!; 
         public int Quantity { get; set; }
         public decimal UnitPrice { get; set; }
         public string? ProductNameAr { get; set; }

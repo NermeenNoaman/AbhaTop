@@ -18,15 +18,18 @@ namespace AbhaTop.API.Controllers
         private readonly IHeritageStayRepository _repository;
         private readonly IMapper _mapper;
         private readonly ApplicationDbContext  _context;
+        private readonly IFileUploadService _fileUploadService;
 
         public HeritageStaysController(
             IHeritageStayRepository repository,
             IMapper mapper,
-            ApplicationDbContext context)
+            ApplicationDbContext context,
+            IFileUploadService fileUploadService)
         {
             _repository = repository;
             _mapper = mapper;
             _context = context;
+            _fileUploadService = fileUploadService;
         }
 
         [HttpGet]
@@ -58,9 +61,15 @@ namespace AbhaTop.API.Controllers
 
         [HttpPost]
         [Authorize(Roles = "Admin,Employee")]
-        public async Task<IActionResult> Create(CreateHeritageStayDto dto)
+        public async Task<IActionResult> Create([FromForm] CreateHeritageStayDto dto)
         {
             var heritageStay = _mapper.Map<HeritageStay>(dto);
+
+            if (dto.File != null)
+            {
+                heritageStay.MainImage = await _fileUploadService.UploadImageAsync(dto.File);
+            }
+
             await _repository.AddAsync(heritageStay);
 
             return CreatedAtAction(nameof(GetById),
@@ -70,15 +79,19 @@ namespace AbhaTop.API.Controllers
 
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin,Employee")]
-        public async Task<IActionResult> Update(int id, UpdateHeritageStayDto dto)
+        public async Task<IActionResult> Update(int id, [FromForm] UpdateHeritageStayDto dto)
         {
             var heritageStay = await _repository.GetByIdAsync(id);
-            if (heritageStay == null)
-                return NotFound($"Heritage Stay with ID {id} not found.");
+            if (heritageStay == null) return NotFound();
 
             _mapper.Map(dto, heritageStay);
-            _repository.Update(heritageStay);
 
+            if (dto.File != null)
+            {
+                heritageStay.MainImage = await _fileUploadService.UploadImageAsync(dto.File);
+            }
+
+            _repository.Update(heritageStay);
             return Ok(_mapper.Map<HeritageStayResponseDto>(heritageStay));
         }
 
