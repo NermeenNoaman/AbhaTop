@@ -46,10 +46,6 @@ namespace AbhaTop.Infrastructure.Repositories
             if (parameters.MaxPrice.HasValue)
                 query = query.Where(h => h.PricePerNight <= parameters.MaxPrice);
 
-            // ── IsAvailable Filter ──────────────────────
-            if (parameters.IsAvailable.HasValue)
-                query = query.Where(h => h.IsAvailable == parameters.IsAvailable);
-
             // ── MinGuests Filter ────────────────────────
             if (parameters.MinGuests.HasValue)
                 query = query.Where(h => h.MaxGuests >= parameters.MinGuests);

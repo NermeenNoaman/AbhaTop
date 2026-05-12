@@ -24,25 +24,26 @@ namespace AbhaTop.API.Controllers
             _hubContext = hubContext;
         }
 
-        // 1. إنشاء غرفة جديدة (للسائح والجايد فقط)
-        [Authorize(Roles = "Tourist,TourGuide")]
+        // 1. إنشاء غرفة (استخدام الـ UserId المباشر)
         [HttpPost("rooms")]
-        public async Task<IActionResult> CreateRoom([FromBody] int guideId)
+        [Authorize(Roles = "Tourist")]
+        public async Task<IActionResult> CreateRoom([FromBody] CreateRoomRequest request)
         {
             var touristIdString = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(touristIdString)) return Unauthorized();
 
             int touristId = int.Parse(touristIdString);
 
+            // بنفترض إن request.GuideId هو الـ UserId المباشر للمرشد
             var existingRoom = await _context.ChatRooms
-                .FirstOrDefaultAsync(r => r.TouristId == touristId && r.GuideId == guideId);
+                .FirstOrDefaultAsync(r => r.TouristId == touristId && r.GuideId == request.GuideId);
 
             if (existingRoom != null) return Ok(existingRoom);
 
             var newRoom = new ChatRoom
             {
                 TouristId = touristId,
-                GuideId = guideId,
+                GuideId = request.GuideId,
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -52,23 +53,17 @@ namespace AbhaTop.API.Controllers
             return Ok(newRoom);
         }
 
-        // 2. إرسال رسالة (Real-time عبر SignalR)
+        // 2. إرسال رسالة
         [Authorize(Roles = "Tourist,TourGuide")]
         [HttpPost("messages")]
         public async Task<IActionResult> SendMessage([FromBody] SendMessageDTO messageDto)
         {
             var userIdString = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(userIdString)) return Unauthorized();
-
             int userId = int.Parse(userIdString);
 
             var room = await _context.ChatRooms.FindAsync(messageDto.RoomId);
-            if (room == null) return NotFound("Chat room not found.");
-
-            if (room.TouristId != userId && room.GuideId != userId)
-            {
-                return Forbid("You are not part of this chat room.");
-            }
+            if (room == null) return NotFound();
 
             var newMessage = new Message
             {
@@ -81,92 +76,121 @@ namespace AbhaTop.API.Controllers
             _context.Messages.Add(newMessage);
             await _context.SaveChangesAsync();
 
-            // البث اللحظي للرسالة
             await _hubContext.Clients.Group(messageDto.RoomId.ToString())
                              .SendAsync("ReceiveMessage", userId, messageDto.MessageBody);
 
-            return Ok(new MessageDTO
-            {
-                SenderId = newMessage.SenderId,
-                MessageBody = newMessage.MessageBody,
-                SentAt = newMessage.SentAt
-            });
+            return Ok(new MessageDTO { SenderId = userId, MessageBody = newMessage.MessageBody, SentAt = newMessage.SentAt });
         }
 
-        // 3. عرض الرسايل (متاح للمشاركين + الأدمن والـ Employee)
-        [HttpGet("history/{roomId}")]
-        public async Task<ActionResult<IEnumerable<MessageDTO>>> GetChatHistory(int roomId)
+        // 3. عرض التاريخ (الرجوع للأصل: البحث برقم الغرفة فقط)
+        [HttpGet("history/{id}")]
+        public async Task<IActionResult> GetChatHistory(int id)
         {
             var userIdString = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(userIdString)) return Unauthorized();
-
             int userId = int.Parse(userIdString);
 
-            var room = await _context.ChatRooms.FindAsync(roomId);
-            if (room == null) return NotFound("Chat room not found.");
-
-            // فحص الصلاحية للأدمن والموظفين
-            bool isAdminOrEmployee = User.IsInRole("Admin") || User.IsInRole("Employee");
-
-            if (room.TouristId != userId && room.GuideId != userId && !isAdminOrEmployee)
-            {
-                return Forbid("You are not authorized to view this chat.");
-            }
-
+            // بنجيب الرسائل بناءً على إن الـ id هو roomId فعلاً
             var messages = await _context.Messages
-                .Where(m => m.RoomId == roomId)
+                .Where(m => m.RoomId == id)
                 .OrderBy(m => m.SentAt)
                 .Select(m => new MessageDTO
                 {
                     SenderId = m.SenderId,
                     MessageBody = m.MessageBody,
                     SentAt = m.SentAt
-                })
-                .ToListAsync();
+                }).ToListAsync();
+
+            if (messages == null) return NotFound();
 
             return Ok(messages);
         }
 
-        // 4. للأدمن: عرض كل الغرف بأسماء الأشخاص (Full Name)
-        [Authorize(Roles = "Admin,Employee")]
-        [HttpGet("admin/all-rooms")]
-        public async Task<IActionResult> GetAllRoomsForAdmin()
-        {
-            var rooms = await _context.ChatRooms
-                .Include(r => r.Tourist)
-                .Include(r => r.Guide)
-                .Select(r => new {
-                    RoomId = r.Id,
-                    TouristName = r.Tourist.FullName,
-                    GuideName = r.Guide.FullName,
-                    r.CreatedAt
-                })
-                .ToListAsync();
-
-            return Ok(rooms);
-        }
-
-        // 5. للمستخدم: عرض غرفه الخاصة بأسماء الأشخاص اللي بيكلمهم
+        // 4. عرض غرفي
         [HttpGet("my-rooms")]
         public async Task<IActionResult> GetMyRooms()
         {
             var userIdString = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(userIdString)) return Unauthorized();
-
             int userId = int.Parse(userIdString);
 
             var rooms = await _context.ChatRooms
                 .Include(r => r.Tourist)
                 .Include(r => r.Guide)
                 .Where(r => r.TouristId == userId || r.GuideId == userId)
-                .Select(r => new {
+                .Select(r => new
+                {
                     RoomId = r.Id,
-                    OtherPartyName = r.TouristId == userId ? r.Guide.FullName : r.Tourist.FullName, // حركة ذكية لعرض اسم الطرف الآخر
-                    r.CreatedAt
-                })
-                .ToListAsync();
+                    // بنرجع الـ GuideId كـ UserId زي ما كان شغال أول مرة
+                    GuideId = r.GuideId,
+                    OtherPartyName = r.TouristId == userId ? r.Guide.FullName : r.Tourist.FullName,
+                    CreatedAt = r.CreatedAt
+                }).ToListAsync();
 
             return Ok(rooms);
         }
+    }
+
+    [Route("api/[controller]")]
+    [ApiController]
+    [Authorize(Roles = "Admin,Employee")] // التأكد إن الموظف أو الآدمن بس اللي يدخل
+    public class AdminChatController : ControllerBase
+    {
+        private readonly ApplicationDbContext _context;
+
+        public AdminChatController(ApplicationDbContext context)
+        {
+            _context = context;
+        }
+
+        // 1. عرض كل الغرف الموجودة في السيستم
+        [HttpGet("all-rooms")]
+        public async Task<IActionResult> GetAllRooms()
+        {
+            var rooms = await _context.ChatRooms
+                .Include(r => r.Tourist)
+                .Include(r => r.Guide)
+                .Select(r => new
+                {
+                    RoomId = r.Id,
+                    TouristName = r.Tourist.FullName,
+                    GuideName = r.Guide.FullName,
+                    CreatedAt = r.CreatedAt,
+                    LastMessage = _context.Messages
+                        .Where(m => m.RoomId == r.Id)
+                        .OrderByDescending(m => m.SentAt)
+                        .Select(m => m.MessageBody)
+                        .FirstOrDefault()
+                }).ToListAsync();
+
+            return Ok(rooms);
+        }
+
+        // 2. عرض رسايل غرفة معينة (للقراءة فقط)
+        [HttpGet("room-messages/{roomId}")]
+        public async Task<IActionResult> GetRoomMessagesForAdmin(int roomId)
+        {
+            var room = await _context.ChatRooms.FindAsync(roomId);
+            if (room == null) return NotFound("الغرفة غير موجودة");
+
+            var messages = await _context.Messages
+                .Where(m => m.RoomId == roomId)
+                .OrderBy(m => m.SentAt)
+                .Select(m => new
+                {
+                    SenderId = m.SenderId,
+                    SenderName = _context.Users.Where(u => u.Id == m.SenderId).Select(u => u.FullName).FirstOrDefault(),
+                    MessageBody = m.MessageBody,
+                    SentAt = m.SentAt,
+                    // 👈 السطر السحري هنا: بنحدد هل اللي بعت هو السائح بتاع الغرفة دي ولا لأ
+                    IsTourist = (m.SenderId == room.TouristId)
+                }).ToListAsync();
+
+            return Ok(messages);
+        }
+    }
+        public class CreateRoomRequest
+    {
+        public int GuideId { get; set; }
     }
 }

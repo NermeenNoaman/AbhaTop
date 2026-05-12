@@ -9,9 +9,7 @@ public partial class Souvenir
 
     public string TitleEn { get; set; } = null!;
 
-    public string? MainImage { get; set; }
-
-    public string? DescriptionEn { get; set; }
+    public string MainImage { get; set; }
 
     public int Stock { get; set; }
 
@@ -22,8 +20,6 @@ public partial class Souvenir
     public string TypeEn { get; set; } = null!;
 
     public string TitleAr { get; set; } = null!;
-
-    public string DescriptionAr { get; set; } = null!;
 
     public string TypeAr { get; set; } = null!;
 
