@@ -17,77 +17,64 @@ namespace AbhaTop.Infrastructure.Repositories
     public class DestinationRepository : GenericRepository<Destination>,IDestinationRepository
     {
         private readonly ApplicationDbContext _context;
-        public DestinationRepository(ApplicationDbContext context) : base(context)
+        public DestinationRepository(ApplicationDbContext context)
+        : base(context)
         {
             _context = context;
         }
 
-
-        public async Task<(IEnumerable<Destination> Data, int TotalCount)> GetAllWithPhotosAsync(DestinationQueryParameters parameters)
+        public async Task<PagedResult<Destination>> GetAllAsync(DestinationQueryParameters parameters)
         {
-            var query = _context.Destinations.Include(d => d.EntitiesPhotos).Where(d => !d.IsDeleted).AsQueryable();
-            
-            if (!string.IsNullOrEmpty(parameters.SearchTerm))
+            var query = _context.Destinations.AsQueryable();
+
+            // Search
+            if (!string.IsNullOrWhiteSpace(parameters.SearchTerm))
             {
+                var term = parameters.SearchTerm.ToLower();
+
                 query = query.Where(d =>
-                        parameters.Lang == "en"
-                            ? d.TitleEn.Contains(parameters.SearchTerm)
-                            : d.TitleAr.Contains(parameters.SearchTerm));
+                    d.TitleEn.ToLower().Contains(term) ||
+                    d.TitleAr.ToLower().Contains(term));
             }
 
-
-            if (!string.IsNullOrEmpty(parameters.Location))
-            {
-                query = query.Where(d => d.LocationAr.Contains(parameters.Location) || d.LocationEn.Contains(parameters.Location));
-            }
-            
-            
+            // Price Filter
             if (parameters.MinPrice.HasValue)
             {
-                query = query.Where(d => d.Price >= parameters.MinPrice.Value);
+                query = query.Where(d =>
+                    d.Price >= parameters.MinPrice.Value);
             }
+
             if (parameters.MaxPrice.HasValue)
             {
-                query = query.Where(d => d.Price <= parameters.MaxPrice.Value);
+                query = query.Where(d =>
+                    d.Price <= parameters.MaxPrice.Value);
             }
-           
-            query = parameters.SortBy?.ToLower() switch
+
+            // Sort
+            query = parameters.SortBy switch
             {
-                "title_asc" => parameters.Lang == "en"
-                    ? query.OrderBy(d => d.TitleEn)      // ✅ English
-                    : query.OrderBy(d => d.TitleAr),      // ✅ Arabic
-
-                "title_desc" => parameters.Lang == "en"
-                    ? query.OrderByDescending(d => d.TitleEn)
-                    : query.OrderByDescending(d => d.TitleAr),
-
+                "price_desc" => query.OrderByDescending(d => d.Price),
                 "price_asc" => query.OrderBy(d => d.Price),
-                "newest" => query.OrderByDescending(d => d.Id),
-                _ => parameters.Lang == "en"
-                    ? query.OrderBy(d => d.TitleEn)
-                    : query.OrderBy(d => d.TitleAr)
+                _ => query.OrderBy(d => d.Id)
             };
 
+            // Pagination
             var totalCount = await query.CountAsync();
 
-
             var data = await query
-            .Skip((parameters.PageNumber - 1) * parameters.PageSize)
-            .Take(parameters.PageSize)
-            .ToListAsync();
+                .Skip((parameters.PageNumber - 1) * parameters.PageSize)
+                .Take(parameters.PageSize)
+                .ToListAsync();
 
-
-            return (data, totalCount);
-           
+            return new PagedResult<Destination>
+            {
+                Data = data,
+                TotalCount = totalCount,
+                PageNumber = parameters.PageNumber,
+                PageSize = parameters.PageSize
+            };
         }
 
         
-
-        public async Task<Destination?> GetByIdWithPhotosAsync(int id)
-        {
-            return await _context.Destinations
-            .Include(d => d.EntitiesPhotos)
-            .FirstOrDefaultAsync(d => d.Id == id && !d.IsDeleted);
-        }
     }
 }

@@ -18,14 +18,21 @@ namespace AbhaTop.API.Controllers
         private readonly IDestinationRepository _destinationRepository;
         private readonly IMapper _mapper;
         private readonly ApplicationDbContext _context;
-        private readonly IFileUploadService _fileUploadService;
+        private readonly IEntityPhotoRepository _photoRepo;
+        private readonly IFileUploadService _fileUpload;
 
-        public DestinationsController(IDestinationRepository destinationRepository, IMapper mapper, ApplicationDbContext context, IFileUploadService fileUploadService)
-        {
+        public DestinationsController(
+            IDestinationRepository destinationRepository, 
+            IMapper mapper,
+            ApplicationDbContext context,
+            IEntityPhotoRepository photoRepo,
+            IFileUploadService fileUpload)
+        { 
             _destinationRepository = destinationRepository;
             _mapper = mapper;
             _context = context;
-            _fileUploadService = fileUploadService;
+            _photoRepo = photoRepo;
+            _fileUpload = fileUpload;
         }
 
         // 1. GET ALL: Public access to see all destinations from all guides
@@ -33,16 +40,16 @@ namespace AbhaTop.API.Controllers
         [AllowAnonymous]
         public async Task<IActionResult> GetAll([FromQuery] DestinationQueryParameters parameters)
         {
-            var (destinations, totalCount) = await _destinationRepository.GetAllWithPhotosAsync(parameters);
-            var destinationDtos = _mapper.Map<IEnumerable<DestinationResponseDto>>(destinations);
-
+            var destinations = await _destinationRepository.GetAllAsync(parameters);
+            var destinationDtos = _mapper.Map<IEnumerable<DestinationResponseDto>>(destinations.Data);
             var result = new PagedResult<DestinationResponseDto>
             {
                 Data = destinationDtos,
-                TotalCount = totalCount,
+                TotalCount = destinations.TotalCount,
                 PageNumber = parameters.PageNumber,
                 PageSize = parameters.PageSize
             };
+            
 
             return Ok(result);
         }
@@ -78,80 +85,38 @@ namespace AbhaTop.API.Controllers
         [AllowAnonymous]
         public async Task<IActionResult> GetById(int id)
         {
-            var destination = await _context.Destinations
-                .Include(d => d.Guide)
-                .ThenInclude(g => g.User)
-                .Include(d => d.EntitiesPhotos)
-                .FirstOrDefaultAsync(d => d.Id == id);
-
-            if (destination == null) return NotFound();
-
-            var dto = _mapper.Map<DestinationResponseDto>(destination);
-
-            // Populate Guide Info for the public view
-            dto.GuideName = destination.Guide.NameAr;
-            dto.GuidePhoto = destination.Guide.ProfilePhoto;
-
-            return Ok(dto);
-        }
-
-        // 4. MY DESTINATIONS: Private access for the logged-in Guide to see their own data in Dashboard
-        [HttpGet("my-destinations")]
-        [Authorize(Roles = "TourGuide")]
-        public async Task<IActionResult> GetMyDestinations()
-        {
-            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
-            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
-
-            if (guide == null) return NotFound("Guide profile not found.");
-
-            var destinations = await _context.Destinations
-                .Where(d => d.GuideId == guide.GuideId && !d.IsDeleted)
-                .ToListAsync();
-
-            return Ok(_mapper.Map<IEnumerable<DestinationResponseDto>>(destinations));
+            var destination = await _destinationRepository.GetByIdAsync(id);
+            if (destination is null) return NotFound($"Destination with ID {id} not found.");
+            return Ok(_mapper.Map<DestinationResponseDto>(destination));
         }
 
         // 5. CREATE: Authorized guides only
         [HttpPost]
         [Authorize(Roles = "TourGuide")]
-        public async Task<IActionResult> Create([FromForm] CreateDestinationDto dto)
+        public async Task<IActionResult> Create(CreateDestinationDto dto)
         {
-            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
-            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
-
-            if (guide == null) return Unauthorized("User must be a registered guide.");
+            var guideId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
             var destination = _mapper.Map<Destination>(dto);
-            destination.GuideId = guide.GuideId;
-
-            if (dto.PhotoFile != null)
-            {
-                var contentType = dto.PhotoFile.ContentType.ToLower();
-
-                // Check if the file is a video to upload to Cloudinary
-                if (contentType.Contains("video"))
-                {
-                    destination.MainPhoto = await _fileUploadService.UploadVideoAsync(dto.PhotoFile);
-                }
-                else
-                {
-                    // If it's an image, it will use the default local upload
-                    destination.MainPhoto = await _fileUploadService.UploadImageAsync(dto.PhotoFile);
-                }
-            }
+            destination.GuideId = guideId; // بياخده من التوكن
 
             await _destinationRepository.AddAsync(destination);
-            return Ok(_mapper.Map<DestinationResponseDto>(destination));
+            return CreatedAtAction(nameof(GetById), new { id = destination.Id },
+                _mapper.Map<DestinationResponseDto>(destination));
         }
 
-        // 6. UPDATE: Ensure guide only edits their own destination
+      
         [HttpPut("{id}")]
         [Authorize(Roles = "TourGuide")]
-        public async Task<IActionResult> Update(int id, [FromForm] UpdateDestinationDto dto)
+        public async Task<IActionResult> Update(int id, UpdateDestinationDto dto)
         {
-            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
+            var guideId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
             var destination = await _destinationRepository.GetByIdAsync(id);
+            if (destination is null) return NotFound($"Destination with ID {id} not found.");
+
+            // بيتأكد إن الـ Destination دي بتاعته هو
+            if (destination.GuideId != guideId) return Forbid($"Destination with ID {id} is not owned by the current guide.");
 
             if (destination == null) return NotFound();
 
@@ -178,11 +143,12 @@ namespace AbhaTop.API.Controllers
 
             _destinationRepository.Update(destination);
             return Ok(_mapper.Map<DestinationResponseDto>(destination));
+
         }
 
         // 7. DELETE: Soft delete logic
         [HttpDelete("{id}")]
-        [Authorize(Roles = "TourGuide,Admin")]
+        [Authorize(Roles = "TourGuide,Admin,Employee")]
         public async Task<IActionResult> Delete(int id)
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
@@ -213,9 +179,22 @@ namespace AbhaTop.API.Controllers
             return Ok(_mapper.Map<IEnumerable<DestinationResponseDto>>(data));
         }
 
-        // 9. RESTORE: Recover soft-deleted items
+        [HttpGet("your-deleted")]
+        [Authorize(Roles = "TourGuide")]
+        public async Task<IActionResult> GetDeletedForTourGuide()
+        {
+            var guideId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+            var data = await _context.Destinations
+                .IgnoreQueryFilters()
+                .Where(d => d.IsDeleted && d.GuideId == guideId)
+                .ToListAsync();
+
+            return Ok(_mapper.Map<IEnumerable<DestinationResponseDto>>(data));
+        }
+
         [HttpPatch("restore/{id}")]
-        [Authorize(Roles = "TourGuide,Admin")]
+        [Authorize(Roles = "Admin,Employee,TourGuide")]
         public async Task<IActionResult> Restore(int id)
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
@@ -233,5 +212,78 @@ namespace AbhaTop.API.Controllers
             _destinationRepository.Update(destination);
             return Ok(new { Message = "Destination restored successfully." });
         }
+
+
+        // -------------Photos APIs-----------------
+
+        [HttpGet("{destinationId:int}/photos")]
+        public async Task<IActionResult> GetPhotos(int destinationId)
+        {
+            var photos = await _photoRepo.GetByEntityAsync(destinationId, EntityType.Destination);
+            return Ok(_mapper.Map<IEnumerable<PhotoResponseDto>>(photos));
+        }
+
+        [HttpPost("{destinationId:int}/media")]
+        [RequestSizeLimit(100 * 1024 * 1024)] // 100MB عشان الفيديو
+        //[Authorize (Roles ="Admin, Employee")]
+        public async Task<IActionResult> UploadMedia(int destinationId, [FromForm] PhotoUploadDto dto)
+        {
+            string url;
+            MediaType mediaType;
+
+            // بنعرف النوع من الـ ContentType
+            if (dto.File.ContentType.StartsWith("video/"))
+            {
+                url = await _fileUpload.UploadVideoAsync(dto.File); // Cloudinary
+                mediaType = MediaType.Video;
+            }
+            else if (dto.File.ContentType.StartsWith("image/"))
+            {
+                url = await _fileUpload.UploadImageAsync(dto.File); // wwwroot
+                mediaType = MediaType.Image;
+            }
+            else
+            {
+                return BadRequest("Invalid file type. Only images and videos are allowed.");
+            }
+
+            var media = new EntitiesPhoto
+            {
+                EntityId = destinationId,
+                EntityType = EntityType.Destination,
+                Title = dto.Title,
+                Photo = url,
+                Description = dto.Description,
+                MediaType = mediaType,
+                IsDeleted = false
+            };
+
+            await _photoRepo.AddAsync(media);
+
+            return CreatedAtAction(nameof(GetPhotos),
+                new { destinationId },
+                _mapper.Map<PhotoResponseDto>(media));
+        }
+
+
+        [HttpDelete("{destinationId:int}/media/{mediaId:int}")]
+        //[Authorize(Roles = "Admin,Employee")]
+        public async Task<IActionResult> DeleteMedia(int destinationId, int mediaId)
+        {
+            var media = await _photoRepo.GetByIdAsync(mediaId);
+            if (media == null || media.EntityId != destinationId
+                              || media.EntityType != EntityType.Destination)
+                return NotFound("Media not found.");
+
+            // بنشيل من الـ storage الصح
+            if (media.MediaType == MediaType.Video)
+                await _fileUpload.DeleteVideoAsync(media.Photo);
+            else
+                await _fileUpload.DeleteImageAsync(media.Photo);
+
+            _photoRepo.Delete(media);
+            return NoContent();
+        }
+
     }
 }

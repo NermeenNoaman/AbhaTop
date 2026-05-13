@@ -15,73 +15,51 @@ namespace AbhaTop.Infrastructure.Repositories
     {
         private readonly ApplicationDbContext _context;
 
-        public EquipmentRepository(ApplicationDbContext context) : base(context)
-        {
+
+        public EquipmentRepository(ApplicationDbContext context) : base(context) {
             _context = context;
         }
-
-        public async Task<(IEnumerable<Equipment> Data, int TotalCount)> GetAllWithPhotosAsync(
-            EquipmentQueryParameters parameters)
+        public async Task<PagedResult<Equipment>> GetAllAsync(EquipmentQueryParameters parameters)
         {
             var query = _context.Equipments
-                .Include(e => e.EntitiesPhotos)
                 .Where(e => !e.IsDeleted)
                 .AsQueryable();
 
-            // ── Search ──────────────────────────────────
-            if (!string.IsNullOrEmpty(parameters.SearchTerm))
-                query = query.Where(e => parameters.Lang == "en"
-                    ? e.TitleEn.Contains(parameters.SearchTerm)
-                    : e.TitleAr.Contains(parameters.SearchTerm));
-
-            // ── UsingType Filter ────────────────────────
-            if (!string.IsNullOrEmpty(parameters.UsingType))
+            // Search
+            if (!string.IsNullOrWhiteSpace(parameters.SearchTerm))
+            {
+                var term = parameters.SearchTerm.ToLower();
                 query = query.Where(e =>
-                    e.UsingTypeEn!.Contains(parameters.UsingType) ||
-                    e.UsingTypeAr!.Contains(parameters.UsingType));
+                    e.TitleEn.ToLower().Contains(term) ||
+                    e.TitleAr.ToLower().Contains(term));
+            }
 
-            // ── IsActive Filter ─────────────────────────
-            if (parameters.IsActive.HasValue)
-                query = query.Where(e => e.IsActive == parameters.IsActive);
-
-            // ── Rate Filters ────────────────────────────
-            if (parameters.MaxHourlyRate.HasValue)
-                query = query.Where(e => e.HourlyRate <= parameters.MaxHourlyRate);
+            // Price Filter
+            if (parameters.MinDailyRate.HasValue)
+                query = query.Where(e => e.DailyRate >= parameters.MinDailyRate.Value);
 
             if (parameters.MaxDailyRate.HasValue)
-                query = query.Where(e => e.DailyRate <= parameters.MaxDailyRate);
+                query = query.Where(e => e.DailyRate <= parameters.MaxDailyRate.Value);
 
-            // ── Sorting ─────────────────────────────────
-            query = parameters.SortBy?.ToLower() switch
-            {
-                "hourly_asc" => query.OrderBy(e => e.HourlyRate),
-                "hourly_desc" => query.OrderByDescending(e => e.HourlyRate),
-                "daily_asc" => query.OrderBy(e => e.DailyRate),
-                "daily_desc" => query.OrderByDescending(e => e.DailyRate),
-                "title_asc" => parameters.Lang == "en"
-                    ? query.OrderBy(e => e.TitleEn)
-                    : query.OrderBy(e => e.TitleAr),
-                "title_desc" => parameters.Lang == "en"
-                    ? query.OrderByDescending(e => e.TitleEn)
-                    : query.OrderByDescending(e => e.TitleAr),
-                _ => query.OrderBy(e => e.TitleEn)
-            };
+            // Active Filter
+            if (parameters.IsActive.HasValue)
+                query = query.Where(e => e.IsActive == parameters.IsActive.Value);
 
+            // Pagination
             var totalCount = await query.CountAsync();
-
             var data = await query
                 .Skip((parameters.PageNumber - 1) * parameters.PageSize)
                 .Take(parameters.PageSize)
                 .ToListAsync();
 
-            return (data, totalCount);
+            return new PagedResult<Equipment>
+            {
+                Data = data,
+                TotalCount = totalCount,
+                PageNumber = parameters.PageNumber,
+                PageSize = parameters.PageSize
+            };
         }
 
-        public async Task<Equipment?> GetByIdWithPhotosAsync(int id)
-        {
-            return await _context.Equipments
-                .Include(e => e.EntitiesPhotos)
-                .FirstOrDefaultAsync(e => e.Id == id && !e.IsDeleted);
-        }
     }
 }

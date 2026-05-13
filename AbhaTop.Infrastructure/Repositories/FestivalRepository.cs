@@ -19,64 +19,53 @@ namespace AbhaTop.Infrastructure.Repositories
             _context = context;
         }
 
-
-        public async Task<(IEnumerable<Festival> Data, int TotalCount)> GetAllWithPhotosAsync(FestivalQueryParameters parameters)
+        public async Task<PagedResult<Festival>> GetAllAsync(FestivalQueryParameters parameters)
         {
-            var query = _context.Festivals.Include(f => f.EntitiesPhotos).Where(f => !f.IsDeleted).AsQueryable();
+            var query = _context.Festivals
+                .Where(f => !f.IsDeleted)
+                .AsQueryable();
 
-            if (!string.IsNullOrEmpty(parameters.SearchTerm))
-                query = query.Where(f => parameters.Lang == "en"
-                            ? f.TitleEn.Contains(parameters.SearchTerm)
-                            : f.TitleAr.Contains(parameters.SearchTerm));
-
-            // ── Location Filter ─────────────────────────
-            if (!string.IsNullOrEmpty(parameters.Location))
-                query = query.Where(f =>
-                    f.LocationEn.Contains(parameters.Location) ||
-                    f.LocationAr.Contains(parameters.Location));
-
-            // ── Price Filter ────────────────────────────
-            if (parameters.MinPrice.HasValue)
-                query = query.Where(f => f.TicketPrice >= parameters.MinPrice);
-
-            if (parameters.MaxPrice.HasValue)
-                query = query.Where(f => f.TicketPrice <= parameters.MaxPrice);
-
-            // ── Date Filter ─────────────────────────────
-            if (parameters.FromDate.HasValue)
-                query = query.Where(f => f.StartDate >= parameters.FromDate);
-
-            if (parameters.ToDate.HasValue)
-                query = query.Where(f => f.EndDate <= parameters.ToDate);
-
-            // ── Sorting ─────────────────────────────────
-            query = parameters.SortBy?.ToLower() switch
+            // Search
+            if (!string.IsNullOrWhiteSpace(parameters.SearchTerm))
             {
-                "price_asc" => query.OrderBy(f => f.TicketPrice),
-                "date_asc" => query.OrderBy(f => f.StartDate),
-                "date_desc" => query.OrderByDescending(f => f.StartDate),
-                "title_asc" => parameters.Lang == "en"
-                    ? query.OrderBy(f => f.TitleEn)
-                    : query.OrderBy(f => f.TitleAr),
-                "title_desc" => parameters.Lang == "en"
-                    ? query.OrderByDescending(f => f.TitleEn)
-                    : query.OrderByDescending(f => f.TitleAr),
-                _ => query.OrderBy(f => f.StartDate)
-            };
+                var term = parameters.SearchTerm.ToLower();
 
+                query = query.Where(f =>
+                    f.TitleEn.ToLower().Contains(term) ||
+                    f.TitleAr.ToLower().Contains(term));
+            }
+
+            // Price Filter
+            if (parameters.MinTicketPrice.HasValue)
+                query = query.Where(f => f.TicketPrice >= parameters.MinTicketPrice.Value);
+
+            if (parameters.MaxTicketPrice.HasValue)
+                query = query.Where(f => f.TicketPrice <= parameters.MaxTicketPrice.Value);
+
+            // Date Filter
+            if (parameters.StartDate.HasValue)
+                query = query.Where(f => f.StartDate >= parameters.StartDate.Value);
+
+            if (parameters.EndDate.HasValue)
+                query = query.Where(f => f.EndDate <= parameters.EndDate.Value);
+
+            // Pagination
             var totalCount = await query.CountAsync();
 
-            var data = await query.Skip((parameters.PageNumber - 1) * parameters.PageSize).Take(parameters.PageSize).ToListAsync();
+            var data = await query
+                .Skip((parameters.PageNumber - 1) * parameters.PageSize)
+                .Take(parameters.PageSize)
+                .ToListAsync();
 
-            return (data, totalCount);
-
+            return new PagedResult<Festival>
+            {
+                Data = data,
+                TotalCount = totalCount,
+                PageNumber = parameters.PageNumber,
+                PageSize = parameters.PageSize
+            };
         }
 
-        public async Task<Festival?> GetByIdWithPhotosAsync(int id)
-        {
-            return await _context.Festivals
-            .Include(f => f.EntitiesPhotos)
-            .FirstOrDefaultAsync(f => f.Id == id && !f.IsDeleted);
-        }
+        
     }
 }

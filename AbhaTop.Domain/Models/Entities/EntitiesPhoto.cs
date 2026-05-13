@@ -1,31 +1,43 @@
-﻿using System;
+﻿using Microsoft.AspNetCore.Mvc.Formatters;
+using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 
 namespace AbhaTop.Domain.Models.Entities;
-
+public enum EntityType
+{
+    Destination,
+    Festival,
+    HeritageStay
+}
+public enum MediaType
+{
+    Image,
+    Video
+}
 public partial class EntitiesPhoto
 {
+    
     public int Id { get; set; }
 
     public int EntityId { get; set; }
-
+    [Required]
     public string Title { get; set; } = null!;
-
+    [Required]
     public string Photo { get; set; } = null!;
 
     public string? Description { get; set; }
 
-    public string EntityType { get; set; } = null!;
+    public EntityType EntityType { get; set; } 
 
-    public virtual Destination Entity { get; set; } = null!;
+    public bool IsDeleted { get; set; }
+    public MediaType MediaType { get; set; }
 
-    public virtual Event Entity1 { get; set; } = null!;
+    //public virtual Destination Entity { get; set; } = null!;
 
-    public virtual Festival Entity2 { get; set; } = null!;
 
-    public virtual HeritageStay Entity3 { get; set; } = null!;
+    //public virtual HeritageStay Entity1 { get; set; } = null!;
 
-    public virtual Souvenir Entity4 { get; set; } = null!;
+    //public virtual Festival Entity2 { get; set; } = null!;
 
-    public virtual Equipment EntityNavigation { get; set; } = null!;
 }

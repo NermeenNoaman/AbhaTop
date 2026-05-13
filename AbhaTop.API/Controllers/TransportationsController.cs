@@ -3,6 +3,7 @@ using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Domain.QueryParameters;
 using AbhaTop.Infrastructure.Data;
+using AbhaTop.Infrastructure.Repositories;
 using AutoMapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -36,16 +37,18 @@ namespace AbhaTop.API.Controllers
         [AllowAnonymous]
         public async Task<IActionResult> GetAll([FromQuery] TransportationQueryParameters parameters)
         {
-            var (transportations, totalCount) = await _repository.GetAllAsync(parameters);
-            var mappedData = _mapper.Map<IEnumerable<TransportationResponseDTO>>(transportations);
-
-            return Ok(new PagedResult<TransportationResponseDTO >
+            var transportations = await _repository.GetAllAsync(parameters);
+            var transportationDtos = _mapper.Map<IEnumerable<TransportationResponseDTO>>(transportations.Data);
+            var result = new PagedResult<TransportationResponseDTO>
             {
-                Data = mappedData,
-                TotalCount = totalCount,
+                Data = transportationDtos,
+                TotalCount = transportations.TotalCount,
                 PageNumber = parameters.PageNumber,
                 PageSize = parameters.PageSize
-            });
+            };
+
+
+            return Ok(result);
         }
 
        

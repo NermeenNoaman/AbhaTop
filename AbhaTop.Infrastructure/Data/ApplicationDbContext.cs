@@ -241,36 +241,10 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
             entity.Property(e => e.Title)
                 .HasMaxLength(50)
                 .HasColumnName("title");
-
-            entity.HasOne(d => d.Entity).WithMany(p => p.EntitiesPhotos)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_EntitiesPhotos_Destinations");
-
-            entity.HasOne(d => d.EntityNavigation).WithMany(p => p.EntitiesPhotos)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_EntitiesPhotos_Equipments");
-
-            entity.HasOne(d => d.Entity1).WithMany(p => p.EntitiesPhotos)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_EntitiesPhotos_Events");
-
-            entity.HasOne(d => d.Entity2).WithMany(p => p.EntitiesPhotos)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_EntitiesPhotos_Festivals");
-
-            entity.HasOne(d => d.Entity3).WithMany(p => p.EntitiesPhotos)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_EntitiesPhotos_Heritage Stays");
-
-            entity.HasOne(d => d.Entity4).WithMany(p => p.EntitiesPhotos)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_EntitiesPhotos_Souvenirs");
+            entity.Property(e => e.MediaType)
+                .HasConversion<string>()
+                .HasMaxLength(10);
+            
         });
 
         modelBuilder.Entity<Equipment>(entity =>
@@ -344,6 +318,8 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .HasConstraintName("FK_Guides_User");
         });
 
+        
+
         modelBuilder.Entity<HeritageStay>(entity =>
         {
             entity.ToTable("Heritage Stays");
@@ -416,6 +392,13 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .HasForeignKey(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Orders_User");
+        });
+
+        modelBuilder.Entity<TourPhoto>(entity =>
+        {
+            entity.Property(e => e.MediaType)
+                .HasConversion<string>()
+                .HasMaxLength(10);
         });
 
         modelBuilder.Entity<OrderItem>(entity =>

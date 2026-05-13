@@ -1,4 +1,5 @@
 ﻿using AbhaTop.Application.DTOs.Auth;
+using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models;
 using AbhaTop.Infrastructure.Data;
 using AbhaTop.Infrastructure.Services;
@@ -19,6 +20,7 @@ namespace AbhaTop.API.Controllers
         private readonly SignInManager<ApplicationUser> _signInManager;
         private readonly TokenService _tokenService;
         private readonly ApplicationDbContext _context;
+        
 
         public AuthController(
             UserManager<ApplicationUser> userManager,
@@ -30,6 +32,7 @@ namespace AbhaTop.API.Controllers
             _signInManager = signInManager;
             _tokenService = tokenService;
             _context = context;
+            
         }
 
         [HttpPost("register")]
@@ -205,5 +208,6 @@ namespace AbhaTop.API.Controllers
 
             return Ok(new { Message = "Password changed successfully. Please login again." });
         }
+
     }
 }

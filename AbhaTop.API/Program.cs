@@ -97,9 +97,12 @@ builder.Services.AddScoped<IEquipmentRepository, EquipmentRepository>();
 builder.Services.AddScoped<IDestinationRepository, DestinationRepository>();
 builder.Services.AddScoped<ITransportationRepository, TransportationRepository>();
 builder.Services.AddScoped<IHeritageStayRepository, HeritageStayRepository>();
-
+builder.Services.AddScoped<ISouvenirRepository, SouvenirRepository>();
+builder.Services.AddScoped<IGuideRepository, GuideRepository>();
+builder.Services.AddScoped<IEntityPhotoRepository, EntityPhotoRepository>();
 builder.Services.Configure<CloudinarySettings>(builder.Configuration.GetSection("CloudinarySettings"));
 builder.Services.AddScoped<IFileUploadService, FileUploadService>();
+builder.Services.AddScoped<ITourPhotoRepository, TourPhotoRepository>();
 
 // 5. SignalR & CORS Configuration
 builder.Services.AddSignalR();
