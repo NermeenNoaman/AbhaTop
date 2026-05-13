@@ -10,8 +10,6 @@ namespace AbhaTop.Domain.Interfaces
 {
     public interface IHeritageStayRepository: IGenericRepository<HeritageStay>
     {
-        Task<(IEnumerable<HeritageStay> Data, int TotalCount)> GetAllWithPhotosAsync(
-        HeritageStayQueryParameters parameters);
-        Task<HeritageStay?> GetByIdWithPhotosAsync(int id);
+        Task<PagedResult<HeritageStay>> GetAllAsync(HeritageStayQueryParameters parameters);
     }
 }

@@ -27,5 +27,4 @@ public partial class Souvenir
 
     public string TypeAr { get; set; } = null!;
 
-    public virtual ICollection<EntitiesPhoto> EntitiesPhotos { get; set; } = new List<EntitiesPhoto>();
 }

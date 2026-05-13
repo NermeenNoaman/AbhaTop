@@ -27,5 +27,4 @@ public partial class Event
 
     public string DescriptionAr { get; set; } = null!;
 
-    public virtual ICollection<EntitiesPhoto> EntitiesPhotos { get; set; } = new List<EntitiesPhoto>();
 }

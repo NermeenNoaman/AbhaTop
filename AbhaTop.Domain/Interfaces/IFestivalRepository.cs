@@ -10,8 +10,7 @@ namespace AbhaTop.Domain.Interfaces
 {
     public interface IFestivalRepository : IGenericRepository<Festival>
     {
-        Task<(IEnumerable<Festival> Data, int TotalCount)> GetAllWithPhotosAsync(
-       FestivalQueryParameters parameters);
-        Task<Festival?> GetByIdWithPhotosAsync(int id);
+        Task<PagedResult<Festival>> GetAllAsync(FestivalQueryParameters parameters);
+        
     }
 }

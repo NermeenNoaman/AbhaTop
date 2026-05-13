@@ -15,76 +15,57 @@ namespace AbhaTop.Infrastructure.Repositories
     {
         private readonly ApplicationDbContext _context;
 
-        public HeritageStayRepository(ApplicationDbContext context) : base(context)
-        {
-            _context = context;
+        public HeritageStayRepository(ApplicationDbContext context) : base(context) {
+                _context = context;
         }
 
-        public async Task<(IEnumerable<HeritageStay> Data, int TotalCount)> GetAllWithPhotosAsync(
-            HeritageStayQueryParameters parameters)
+        public async Task<PagedResult<HeritageStay>> GetAllAsync(HeritageStayQueryParameters parameters)
         {
             var query = _context.HeritageStays
-                .Include(h => h.EntitiesPhotos).Where(h => !h.IsDeleted)
+                .Where(h => !h.IsDeleted)
                 .AsQueryable();
 
-            // ── Search ──────────────────────────────────
-            if (!string.IsNullOrEmpty(parameters.SearchTerm))
-                query = query.Where(h => parameters.Lang == "en"
-                    ?h.TitleEn.Contains(parameters.SearchTerm)
-                    :h.TitleAr.Contains(parameters.SearchTerm));
-
-            // ── Location Filter ─────────────────────────
-            if (!string.IsNullOrEmpty(parameters.Location))
-                query = query.Where(h =>
-                    h.LocationEn.Contains(parameters.Location) ||
-                    h.LocationAr.Contains(parameters.Location));
-
-            // ── Price Filter ────────────────────────────
-            if (parameters.MinPrice.HasValue)
-                query = query.Where(h => h.PricePerNight >= parameters.MinPrice);
-
-            if (parameters.MaxPrice.HasValue)
-                query = query.Where(h => h.PricePerNight <= parameters.MaxPrice);
-
-            // ── IsAvailable Filter ──────────────────────
-            if (parameters.IsAvailable.HasValue)
-                query = query.Where(h => h.IsAvailable == parameters.IsAvailable);
-
-            // ── MinGuests Filter ────────────────────────
-            if (parameters.MinGuests.HasValue)
-                query = query.Where(h => h.MaxGuests >= parameters.MinGuests);
-
-            // ── Sorting ─────────────────────────────────
-            query = parameters.SortBy?.ToLower() switch
+            // Search
+            if (!string.IsNullOrWhiteSpace(parameters.SearchTerm))
             {
-                "price_asc" => query.OrderBy(h => h.PricePerNight),
-                "price_desc" => query.OrderByDescending(h => h.PricePerNight),
-                "guests_asc" => query.OrderBy(h => h.MaxGuests),
-                "guests_desc" => query.OrderByDescending(h => h.MaxGuests),
-                "title_asc" => parameters.Lang == "en"
-                    ? query.OrderBy(h => h.TitleEn)
-                    : query.OrderBy(h => h.TitleAr),
-                "title_desc" => parameters.Lang == "en"
-                    ? query.OrderByDescending(h => h.TitleEn)
-                    : query.OrderByDescending(h => h.TitleAr),
-                _ => query.OrderBy(h => h.TitleEn)
-            };
+                var term = parameters.SearchTerm.ToLower();
+                query = query.Where(h =>
+                    h.TitleEn.ToLower().Contains(term) ||
+                    h.TitleAr.ToLower().Contains(term));
+            }
 
+            // Price Filter
+            if (parameters.MinPricePerNight.HasValue)
+                query = query.Where(h => h.PricePerNight >= parameters.MinPricePerNight.Value);
+
+            if (parameters.MaxPricePerNight.HasValue)
+                query = query.Where(h => h.PricePerNight <= parameters.MaxPricePerNight.Value);
+
+            // Guests Filter
+            if (parameters.Guests.HasValue)
+                query = query.Where(h => h.MaxGuests >= parameters.Guests.Value);
+
+            // Availability Filter
+            if (parameters.IsAvailable.HasValue)
+                query = query.Where(h => h.IsAvailable == parameters.IsAvailable.Value);
+
+            // Pagination
             var totalCount = await query.CountAsync();
-
             var data = await query
                 .Skip((parameters.PageNumber - 1) * parameters.PageSize)
                 .Take(parameters.PageSize)
                 .ToListAsync();
 
-            return (data, totalCount);
+            return new PagedResult<HeritageStay>
+            {
+                Data = data,
+                TotalCount = totalCount,
+                PageNumber = parameters.PageNumber,
+                PageSize = parameters.PageSize
+            };
         }
 
-        public async Task<HeritageStay?> GetByIdWithPhotosAsync(int id)
-        {
-            return await _context.HeritageStays
-                .Include(h => h.EntitiesPhotos)
-                .FirstOrDefaultAsync(h => h.Id == id);
-        }
+        
+        
     }
 }

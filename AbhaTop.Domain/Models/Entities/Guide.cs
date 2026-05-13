@@ -17,7 +17,7 @@ public partial class Guide
 
     public bool IsApproved { get; set; }
 
-    public string Idphoto { get; set; } = null!;
+    public string IDnumber { get; set; } = null!;
 
     public string LanguagesAr { get; set; } = null!;
 
@@ -44,10 +44,9 @@ public partial class Guide
     public string SpecializationsAr { get; set; } = null!;
 
     public bool IsDeleted { get; set; } = false;
+    public  string TourismlicensePDF { get; set; } = null!;
 
     public virtual ICollection<BookingDetail> BookingDetails { get; set; } = new List<BookingDetail>();
-
-    public virtual ICollection<GuideLanguage> GuideLanguages { get; set; } = new List<GuideLanguage>();
 
     public virtual ICollection<TourPhoto> TourPhotos { get; set; } = new List<TourPhoto>();
 

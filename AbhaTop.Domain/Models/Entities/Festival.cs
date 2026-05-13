@@ -31,5 +31,5 @@ public partial class Festival
 
     public bool IsDeleted { get; set; }
 
-    public virtual ICollection<EntitiesPhoto> EntitiesPhotos { get; set; } = new List<EntitiesPhoto>();
+    //public virtual ICollection<EntitiesPhoto> EntitiesPhotos { get; set; } = new List<EntitiesPhoto>();
 }

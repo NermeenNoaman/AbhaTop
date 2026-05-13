@@ -2,7 +2,9 @@
 using AbhaTop.Application.DTOs.AbhaTop.Application.DTOs;
 using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models.Entities;
+using AbhaTop.Domain.QueryParameters;
 using AbhaTop.Infrastructure.Data;
+using AbhaTop.Infrastructure.Repositories;
 using AutoMapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -28,10 +30,10 @@ namespace AbhaTop.API.Controllers
         // 1. Get all souvenirs for the store
         [HttpGet]
         [AllowAnonymous]
-        public async Task<ActionResult<IEnumerable<SouvenirDTO>>> GetAll()
+        public async Task<ActionResult<IEnumerable<SouvenirDTO>>> GetAll([FromQuery] BaseQueryParameters parameters)
         {
-            var items = await _souvenirRepo.GetAllAsync();
-            var result = _mapper.Map<IEnumerable<SouvenirDTO>>(items);
+            var items = await _souvenirRepo.GetAllAsync(parameters);
+            var result = _mapper.Map<IEnumerable<SouvenirDTO>>(items.Data);
             return Ok(result);
         }
 

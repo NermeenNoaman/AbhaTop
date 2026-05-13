@@ -76,7 +76,7 @@ public class AdminController : ControllerBase
 
                     // البيانات القانونية والوثائق
                     tourismLicense = guideData.Tourismlicense,
-                    idPhoto = guideData.Idphoto, // صورة البطاقة ضرورية للأدمن
+                    idPhoto = guideData.IDnumber, // صورة البطاقة ضرورية للأدمن
 
                     // الخبرات واللغات (بالعربي)
                     languages = guideData.LanguagesAr,
