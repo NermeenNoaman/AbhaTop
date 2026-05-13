@@ -66,9 +66,23 @@ namespace AbhaTop.API.Controllers
 
         [HttpPost]
         [Authorize(Roles = "Admin,Employee")]
-        public async Task<IActionResult> Create(CreateFestivalDto dto)
+        public async Task<IActionResult> Create([FromForm] CreateFestivalDto dto)
         {
             var festival = _mapper.Map<Festival>(dto);
+            if (dto.File != null)
+            {
+                var contentType = dto.File.ContentType.ToLower();
+                if (contentType.Contains("video"))
+                {
+                    // رفعه كفيديو على Cloudinary
+                    festival.Image = await _fileUploadService.UploadVideoAsync(dto.File);
+                }
+                else
+                {
+                    // رفعه كصورة على السيرفر المحلي
+                    festival.Image = await _fileUploadService.UploadImageAsync(dto.File);
+                }
+            }
             await _repository.AddAsync(festival);
 
             return CreatedAtAction(nameof(GetById),
@@ -78,15 +92,28 @@ namespace AbhaTop.API.Controllers
 
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin,Employee")]
-        public async Task<IActionResult> Update(int id, UpdateFestivalDto dto)
+        public async Task<IActionResult> Update(int id, [FromForm] UpdateFestivalDto dto)
         {
             var festival = await _repository.GetByIdAsync(id);
             if (festival == null)
                 return NotFound($"Festival with ID {id} not found.");
 
             _mapper.Map(dto, festival);
-            _repository.Update(festival);
 
+            if (dto.File != null)
+            {
+                var contentType = dto.File.ContentType.ToLower();
+                if (contentType.Contains("video"))
+                {
+                    festival.Image = await _fileUploadService.UploadVideoAsync(dto.File);
+                }
+                else
+                {
+                    festival.Image = await _fileUploadService.UploadImageAsync(dto.File);
+                }
+            }
+
+            _repository.Update(festival);
             return Ok(_mapper.Map<FestivalResponseDto>(festival));
         }
 

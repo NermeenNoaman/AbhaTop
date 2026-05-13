@@ -9,8 +9,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
-namespace AbhaTop.API.Controllers
 
+namespace AbhaTop.API.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
@@ -38,11 +38,9 @@ namespace AbhaTop.API.Controllers
         [HttpPost("register")]
         public async Task<IActionResult> Register(RegisterDto dto)
         {
-            
             if (dto.AccountType != "Tourist" && dto.AccountType != "TourGuide")
                 return BadRequest("Account type must be either 'Tourist' or 'TourGuide'.");
 
-            
             var existingUser = await _userManager.FindByNameAsync(dto.PhoneNumber);
             if (existingUser != null)
                 return BadRequest("Phone number already registered.");
@@ -81,12 +79,21 @@ namespace AbhaTop.API.Controllers
             }
             else
             {
-                // ⏳ TourGuide → ينتظر موافقة Admin
+                // ⏳ TourGuide → ينتظر موافقة Admin ولكن نعطيه Token ليكمل بياناته
                 await _userManager.AddToRoleAsync(user, "Pending");
 
-                return Ok(new
+                var roles = await _userManager.GetRolesAsync(user);
+                var token = _tokenService.GenerateJwtToken(user, roles);
+                var refreshToken = await _tokenService.GenerateAndSaveRefreshTokenAsync(user);
+
+                return Ok(new AuthResponseDto
                 {
-                    Message = "Your request has been sent to the admin for approval. Please wait."
+                    Token = token,
+                    TokenExpiry = DateTime.UtcNow.AddDays(7),
+                    RefreshToken = refreshToken,
+                    RefreshTokenExpiry = DateTime.UtcNow.AddDays(30),
+                    FullName = user.FullName,
+                    PhoneNumber = user.PhoneNumber
                 });
             }
         }
@@ -98,15 +105,12 @@ namespace AbhaTop.API.Controllers
             if (user == null)
                 return Unauthorized("Invalid phone number or password.");
 
-            // ✅ Check if still pending
-            var roles = await _userManager.GetRolesAsync(user);
-            if (roles.Contains("Pending"))
-                return Unauthorized("Your account is still pending admin approval.");
-
+            // ✅ تم إزالة المنع هنا: مسموح للـ Pending بالدخول للحصول على Token لإكمال الملف الشخصي
             var result = await _signInManager.CheckPasswordSignInAsync(user, dto.Password, lockoutOnFailure: true);
             if (!result.Succeeded)
                 return Unauthorized("Invalid phone number or password.");
 
+            var roles = await _userManager.GetRolesAsync(user);
             var token = _tokenService.GenerateJwtToken(user, roles);
             var refreshToken = await _tokenService.GenerateAndSaveRefreshTokenAsync(user);
 
@@ -124,12 +128,10 @@ namespace AbhaTop.API.Controllers
         [HttpPost("refresh-token")]
         public async Task<IActionResult> RefreshToken([FromBody] string refreshToken)
         {
-            // Find the refresh token in database
             var storedToken = await _context.RefreshToken
                 .Include(r => r.User)
                 .FirstOrDefaultAsync(r => r.Token == refreshToken);
 
-            // Validate
             if (storedToken == null)
                 return Unauthorized("Invalid refresh token.");
 
@@ -139,10 +141,8 @@ namespace AbhaTop.API.Controllers
             if (storedToken.Expires < DateTime.UtcNow)
                 return Unauthorized("Refresh token has expired.");
 
-            // Revoke old refresh token
             await _tokenService.RevokeRefreshTokenAsync(refreshToken);
 
-            // Generate new tokens
             var user = storedToken.User;
             var roles = await _userManager.GetRolesAsync(user);
             var newJwtToken = _tokenService.GenerateJwtToken(user, roles);
@@ -163,7 +163,6 @@ namespace AbhaTop.API.Controllers
         [Authorize]
         public async Task<IActionResult> Logout([FromBody] string refreshToken)
         {
-            // Find the refresh token
             var storedToken = await _context.RefreshToken
                 .FirstOrDefaultAsync(r => r.Token == refreshToken);
 
@@ -173,7 +172,6 @@ namespace AbhaTop.API.Controllers
             if (storedToken.Revoked != null)
                 return BadRequest("Token already revoked.");
 
-            // Revoke it
             await _tokenService.RevokeRefreshTokenAsync(refreshToken);
 
             return Ok(new { Message = "Logged out successfully." });
@@ -183,7 +181,6 @@ namespace AbhaTop.API.Controllers
         [Authorize]
         public async Task<IActionResult> ChangePassword(ChangePasswordDto dto)
         {
-            // Get current user ID from JWT claims
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (userId == null)
                 return Unauthorized();
@@ -192,7 +189,6 @@ namespace AbhaTop.API.Controllers
             if (user == null)
                 return NotFound("User not found.");
 
-            // Change password
             var result = await _userManager.ChangePasswordAsync(
                 user,
                 dto.CurrentPassword,
@@ -202,7 +198,6 @@ namespace AbhaTop.API.Controllers
             if (!result.Succeeded)
                 return BadRequest(result.Errors);
 
-            // Revoke all refresh tokens for security
             var userTokens = _context.RefreshToken
                 .Where(r => r.UserId == user.Id && r.Revoked == null);
 

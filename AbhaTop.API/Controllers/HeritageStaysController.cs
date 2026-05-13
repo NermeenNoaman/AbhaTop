@@ -70,6 +70,12 @@ namespace AbhaTop.API.Controllers
         public async Task<IActionResult> Create(CreateHeritageStayDto dto)
         {
             var heritageStay = _mapper.Map<HeritageStay>(dto);
+
+            if (dto.File != null)
+            {
+                heritageStay.MainImage = await _fileUploadService.UploadImageAsync(dto.File);
+            }
+
             await _repository.AddAsync(heritageStay);
 
             return CreatedAtAction(nameof(GetById),
@@ -82,12 +88,16 @@ namespace AbhaTop.API.Controllers
         public async Task<IActionResult> Update(int id, UpdateHeritageStayDto dto)
         {
             var heritageStay = await _repository.GetByIdAsync(id);
-            if (heritageStay == null)
-                return NotFound($"Heritage Stay with ID {id} not found.");
+            if (heritageStay == null) return NotFound();
 
             _mapper.Map(dto, heritageStay);
-            _repository.Update(heritageStay);
 
+            if (dto.File != null)
+            {
+                heritageStay.MainImage = await _fileUploadService.UploadImageAsync(dto.File);
+            }
+
+            _repository.Update(heritageStay);
             return Ok(_mapper.Map<HeritageStayResponseDto>(heritageStay));
         }
 

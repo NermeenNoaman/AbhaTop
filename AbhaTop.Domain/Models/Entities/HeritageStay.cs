@@ -17,8 +17,6 @@ public partial class HeritageStay
 
     public decimal PricePerNight { get; set; }
 
-    public bool IsAvailable { get; set; }
-
     public int MaxGuests { get; set; }
 
     public string TitleAr { get; set; } = null!;

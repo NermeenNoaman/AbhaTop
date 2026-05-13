@@ -50,13 +50,9 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
 
     public virtual DbSet<Guide> Guides { get; set; }
 
-    public virtual DbSet<GuideLanguage> GuideLanguages { get; set; }
-
     public virtual DbSet<HeritageStay> HeritageStays { get; set; }
 
     public virtual DbSet<Invoice> Invoices { get; set; }
-
-    public virtual DbSet<Language> Languages { get; set; }
 
     public virtual DbSet<Message> Messages { get; set; }
 
@@ -299,15 +295,17 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
             entity.Property(e => e.GuideId).HasColumnName("GuideID");
             entity.Property(e => e.BioAr).HasColumnName("bioAr");
             entity.Property(e => e.BioEn).HasColumnName("bioEn");
-            entity.Property(e => e.CoverageAreaAr).HasMaxLength(100);
-            entity.Property(e => e.CoverageAreaEn).HasMaxLength(100);
+            entity.Property(e => e.CoverageAreaAr).HasMaxLength(300);
+            entity.Property(e => e.CoverageAreaEn).HasMaxLength(300);
             entity.Property(e => e.IDnumber).HasColumnName("IDnumber");
+            entity.Property(e => e.ProfilePhoto).HasColumnName("ProfilePhoto");
+            entity.Property(e => e.TourismlicensePDF).HasColumnName("TourismlicensePDF");
             entity.Property(e => e.LanguagesAr).HasMaxLength(300);
             entity.Property(e => e.LanguagesEn).HasMaxLength(300);
             entity.Property(e => e.NameAr).HasMaxLength(50);
             entity.Property(e => e.NameEn).HasMaxLength(50);
-            entity.Property(e => e.SpecializationsAr).HasMaxLength(200);
-            entity.Property(e => e.SpecializationsEn).HasMaxLength(200);
+            entity.Property(e => e.SpecializationsAr).HasMaxLength(300);
+            entity.Property(e => e.SpecializationsEn).HasMaxLength(300);
             entity.Property(e => e.StartSubscription).HasColumnName("startSubscription");
             entity.Property(e => e.Status).HasColumnName("status");
             entity.Property(e => e.SubscriptionExpiry).HasColumnName("subscriptionExpiry");
@@ -365,21 +363,6 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .HasConstraintName("FK_Invoice_Orders");
         });
 
-        modelBuilder.Entity<Language>(entity =>
-        {
-            entity.Property(e => e.Titel).HasMaxLength(50);
-        });
-
-        modelBuilder.Entity<Message>(entity =>
-        {
-            entity.Property(e => e.Id).HasColumnName("id");
-            entity.Property(e => e.RoomId).HasColumnName("roomId");
-
-            entity.HasOne(d => d.Room).WithMany(p => p.Messages)
-                .HasForeignKey(d => d.RoomId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_Messages_ChatRooms");
-        });
 
         modelBuilder.Entity<Order>(entity =>
         {

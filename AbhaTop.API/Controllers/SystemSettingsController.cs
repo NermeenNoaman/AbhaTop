@@ -1,8 +1,9 @@
-﻿using Microsoft.AspNetCore.Mvc;
-using AbhaTop.Infrastructure.Data;
+﻿using AbhaTop.Application.DTOs;
 using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models.Entities;
+using AbhaTop.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 
 namespace AbhaTop.API.Controllers
 {
@@ -11,15 +12,17 @@ namespace AbhaTop.API.Controllers
     public class SystemSettingsController : ControllerBase
     {
         private readonly ISystemSettingRepository _settingsRepo;
+        private readonly IFileUploadService _fileUploadService;
 
-        public SystemSettingsController(ISystemSettingRepository settingsRepo)
+        public SystemSettingsController(ISystemSettingRepository settingsRepo, IFileUploadService fileUploadService)
         {
             _settingsRepo = settingsRepo;
+            _fileUploadService = fileUploadService;
         }
 
         // GET: api/SystemSettings
         [HttpGet]
-        [Authorize(Roles = "Admin")]
+        [AllowAnonymous]
         public async Task<ActionResult<SystemSetting>> GetSettings()
         {
             // Call repository to get the settings record
@@ -34,12 +37,31 @@ namespace AbhaTop.API.Controllers
         // PUT: api/SystemSettings
         [HttpPut]
         [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> UpdateSettings([FromBody] SystemSetting settings)
+        public async Task<IActionResult> UpdateSettings([FromForm] SystemSettingDto dto)
         {
-            // The repository will handle both Creation (if null) and Update
-            await _settingsRepo.UpdateSettingsAsync(settings);
+            // جلب الإعدادات الحالية أو إنشاء كائن جديد
+            var settings = await _settingsRepo.GetSettingsAsync() ?? new SystemSetting();
 
-            return Ok(new { Message = "Settings saved successfully" });
+            settings.CommissionRate = dto.CommissionRate;
+            settings.VatPercentage = dto.VatPercentage;
+
+            if (dto.File != null)
+            {
+                var contentType = dto.File.ContentType.ToLower();
+                if (contentType.Contains("video"))
+                {
+                    // الرفع كفيديو على Cloudinary
+                    settings.StartScreen = await _fileUploadService.UploadVideoAsync(dto.File);
+                }
+                else
+                {
+                    // الرفع كصورة على السيرفر المحلي
+                    settings.StartScreen = await _fileUploadService.UploadImageAsync(dto.File);
+                }
+            }
+
+            await _settingsRepo.UpdateSettingsAsync(settings);
+            return Ok(new { Message = "Settings saved successfully", Data = settings });
         }
     }
 }

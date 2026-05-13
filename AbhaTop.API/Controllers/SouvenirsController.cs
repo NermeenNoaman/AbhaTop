@@ -1,5 +1,5 @@
 ﻿using AbhaTop.Application.DTOs;
-using AbhaTop.Application.DTOs.AbhaTop.Application.DTOs;
+using AbhaTop.Application.DTOs;
 using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Domain.QueryParameters;
@@ -19,12 +19,14 @@ namespace AbhaTop.API.Controllers
         private readonly IGenericRepository<Souvenir> _souvenirRepo;
         private readonly IMapper _mapper;
         private readonly ApplicationDbContext _context;
+        private readonly IFileUploadService _fileUploadService;
 
-        public SouvenirsController(IGenericRepository<Souvenir> souvenirRepo, IMapper mapper, ApplicationDbContext context)
+        public SouvenirsController(IGenericRepository<Souvenir> souvenirRepo, IMapper mapper, ApplicationDbContext context, IFileUploadService fileUploadService)
         {
             _souvenirRepo = souvenirRepo;
             _mapper = mapper;
             _context = context;
+            _fileUploadService = fileUploadService;
         }
 
         // 1. Get all souvenirs for the store
@@ -40,35 +42,41 @@ namespace AbhaTop.API.Controllers
         // 2. Add a new souvenir (Product)
         [HttpPost]
         [Authorize(Roles = "Admin,Employee")]
-        public async Task<ActionResult<SouvenirDTO>> Create([FromBody] SouvenirDTO dto)
+        public async Task<ActionResult<SouvenirDTO>> Create([FromForm] CreateSouvenirDto dto)
         {
             var item = _mapper.Map<Souvenir>(dto);
-            await _souvenirRepo.AddAsync(item);
 
-            var result = _mapper.Map<SouvenirDTO>(item);
-            return Ok(result);
+            if (dto.File != null)
+            {
+                // رفع صورة التحفة للمجلد المحلي (SmarterASP)
+                item.MainImage = await _fileUploadService.UploadImageAsync(dto.File);
+            }
+
+            await _souvenirRepo.AddAsync(item);
+            return Ok(_mapper.Map<SouvenirDTO>(item));
         }
 
         // 3. Update an existing souvenir (Price, Stock, etc.)
         // PUT: api/Souvenirs/5
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin,Employee")]
-        public async Task<IActionResult> Update(int id, [FromBody] SouvenirDTO dto)
+        public async Task<IActionResult> Update(int id, [FromForm] UpdateSouvenirDto dto)
         {
-            // Security check: Ensure the ID in URL matches the ID in the body
             if (id != dto.Id) return BadRequest("ID mismatch");
 
-            // Check if the item exists in the database
             var existingItem = await _souvenirRepo.GetByIdAsync(id);
             if (existingItem == null) return NotFound(new { Message = "Souvenir not found" });
 
-            // Use AutoMapper to copy updated values from DTO to the tracked entity
             _mapper.Map(dto, existingItem);
 
-            // Save changes via Generic Repository
-            _souvenirRepo.Update(existingItem);
+            if (dto.File != null)
+            {
+                // تحديث الصورة في حال رفع ملف جديد
+                existingItem.MainImage = await _fileUploadService.UploadImageAsync(dto.File);
+            }
 
-            return NoContent(); // Success (204)
+            _souvenirRepo.Update(existingItem);
+            return NoContent();
         }
 
         // 4. Delete a souvenir
@@ -79,8 +87,10 @@ namespace AbhaTop.API.Controllers
             var item = await _souvenirRepo.GetByIdAsync(id);
             if (item == null) return NotFound();
 
-            _souvenirRepo.Delete(item);
-            return NoContent();
+            item.IsDeleted = true; 
+            _souvenirRepo.Update(item);
+
+            return Ok(new { Message = "Souvenir deleted successfully (Soft Delete)." });
         }
 
         [HttpGet("deleted")]
