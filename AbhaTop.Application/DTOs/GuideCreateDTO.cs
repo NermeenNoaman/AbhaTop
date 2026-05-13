@@ -10,7 +10,7 @@ namespace AbhaTop.Application.DTOs
         public string BioAr { get; set; }
         public string BioEn { get; set; }
         public string Tourismlicense { get; set; }
-        public string Idphoto { get; set; }
+        public string IDnumber { get; set; }
         public string ProfilePhoto { get; set; }
 
         // تحويل هذه الحقول إلى Lists لاستقبال المصفوفات من همسة

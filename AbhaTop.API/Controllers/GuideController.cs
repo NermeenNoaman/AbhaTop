@@ -91,7 +91,7 @@ namespace AbhaTop.API.Controllers
             guide.BioAr = dto.BioAr;
             guide.BioEn = dto.BioEn;
             guide.Tourismlicense = dto.Tourismlicense;
-            guide.IDnumber = dto.Idphoto;
+            guide.IDnumber = dto.IDnumber;
             guide.ProfilePhoto = dto.ProfilePhoto;
 
             guide.LanguagesAr = string.Join(", ", dto.LanguagesAr);
