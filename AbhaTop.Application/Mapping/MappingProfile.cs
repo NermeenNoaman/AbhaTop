@@ -1,5 +1,4 @@
 ﻿using AbhaTop.Application.DTOs;
-using AbhaTop.Application.DTOs.AbhaTop.Application.DTOs;
 using AbhaTop.Domain.Models.Entities;
 using AutoMapper;
 using static System.Runtime.InteropServices.JavaScript.JSType;
@@ -18,8 +17,7 @@ namespace AbhaTop.Application.Mapping
             CreateMap<Destination, DestinationResponseDto>()
                 .ForMember(dest => dest.PhotoUrls, opt => opt.Ignore());
 
-            CreateMap<CreateDestinationDto, Destination>();
-            CreateMap<UpdateDestinationDto, Destination>();
+            CreateMap<Destination, DestinationResponseDto>();
 
             //CreateMap<Festival, FestivalResponseDto>()
             //    .ForMember(fest => fest.PhotoUrls,
@@ -30,11 +28,21 @@ namespace AbhaTop.Application.Mapping
                 .ForMember(fest => fest.PhotoUrls, opt => opt.Ignore());
 
 
-            CreateMap<CreateFestivalDto, Festival>();
-            CreateMap<UpdateFestivalDto, Festival>();
+            CreateMap<CreateFestivalDto, Festival>()
+                .ForSourceMember(src => src.File, opt => opt.DoNotValidate())
+                .ForMember(dest => dest.Image, opt => opt.Ignore());
 
-            CreateMap<Transportation, TransportationResponseDTO>();
-            CreateMap<CreateTransportationDTO, Transportation>();
+            CreateMap<UpdateFestivalDto, Festival>()
+                .ForSourceMember(src => src.File, opt => opt.DoNotValidate())
+                .ForMember(dest => dest.Image, opt => opt.Ignore());
+
+            // Response Mapping
+            CreateMap<Transportation, TransportationResponseDTO>()
+                .ForMember(dest => dest.MainImage, opt => opt.MapFrom(src => src.MainImage));
+
+            // Create Mapping (تجاهل الصورة النصية وقت الكريت)
+            CreateMap<CreateTransportationDTO, Transportation>()
+                .ForMember(dest => dest.MainImage, opt => opt.Ignore());
             CreateMap<UpdateTransportationDTO, Transportation>();
 
             //CreateMap<HeritageStay, HeritageStayResponseDto>()
@@ -45,7 +53,9 @@ namespace AbhaTop.Application.Mapping
             CreateMap<HeritageStay, HeritageStayResponseDto>()
                 .ForMember(her => her.PhotoUrls, opt => opt.Ignore());
 
-            CreateMap<CreateHeritageStayDto, HeritageStay>();
+            // Create Mapping
+            CreateMap<CreateHeritageStayDto, HeritageStay>()
+                .ForMember(dest => dest.MainImage, opt => opt.Ignore());
             CreateMap<UpdateHeritageStayDto, HeritageStay>();
 
             CreateMap<Equipment, EquipmentResponseDto>();
@@ -61,6 +71,14 @@ namespace AbhaTop.Application.Mapping
             CreateMap<Cart, CartDTO>().ReverseMap();
             CreateMap<CartItem, CartItemDTO>().ReverseMap();
             CreateMap<Souvenir, SouvenirDTO>().ReverseMap();
+
+            // Response Mapping
+            CreateMap<Souvenir, SouvenirDTO>()
+                .ForMember(dest => dest.MainImage, opt => opt.MapFrom(src => src.MainImage));
+
+            // Create Mapping (تجاهل النص وقت الإدخال)
+            CreateMap<CreateSouvenirDto, Souvenir>()
+                .ForMember(dest => dest.MainImage, opt => opt.Ignore());
 
         }
     }

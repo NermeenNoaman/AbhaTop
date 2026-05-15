@@ -1,11 +1,13 @@
-﻿using Microsoft.AspNetCore.SignalR;
-using AbhaTop.Domain.Models.Entities;
+﻿using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Infrastructure.Data;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 
 namespace AbhaTop.Infrastructure.Hubs
 {
+    [Authorize]
     public class ChatHub : Hub
     {
         private readonly ApplicationDbContext _context;
@@ -41,19 +43,44 @@ namespace AbhaTop.Infrastructure.Hubs
         // Method to join a room with Privacy Check
         public async Task JoinRoom(int roomId)
         {
-            var userId = int.Parse(Context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value!);
-            var userRole = Context.User?.FindFirst(ClaimTypes.Role)?.Value;
-
-            // Check if the user is part of this room OR is an Admin/Employee
-            var room = await _context.ChatRooms.FindAsync(roomId);
-
-            if (room != null && (room.TouristId == userId || room.GuideId == userId ||
-                userRole == "Admin" || userRole == "Employee"))
+            try
             {
-                await Groups.AddToGroupAsync(Context.ConnectionId, roomId.ToString());
+                // 1. Get User ID safely from Claims
+                var userIdClaim = Context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(userIdClaim))
+                {
+                    throw new HubException("User is not authenticated.");
+                }
 
-                // Notify others that this user is Online in this room
-                await Clients.OthersInGroup(roomId.ToString()).SendAsync("UserOnline", userId);
+                int userId = int.Parse(userIdClaim);
+                var userRole = Context.User?.FindFirst(ClaimTypes.Role)?.Value;
+
+                // 2. Check if the room exists and user has access
+                var room = await _context.ChatRooms.FindAsync(roomId);
+
+                if (room == null)
+                {
+                    throw new HubException($"Room {roomId} not found.");
+                }
+
+                // 3. Security Check: Only Tourist, Guide, Admin, or Employee can join
+                if (room.TouristId == userId || room.GuideId == userId ||
+                    userRole == "Admin" || userRole == "Employee")
+                {
+                    await Groups.AddToGroupAsync(Context.ConnectionId, roomId.ToString());
+
+                    // Optional: notify others
+                    await Clients.OthersInGroup(roomId.ToString()).SendAsync("UserOnline", userId);
+                }
+                else
+                {
+                    throw new HubException("You are not authorized to join this room.");
+                }
+            }
+            catch (Exception ex)
+            {
+                // This will show the error in the Browser Console for debugging
+                throw new HubException($"Server error in JoinRoom: {ex.Message}");
             }
         }
 

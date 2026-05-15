@@ -38,7 +38,7 @@ builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
 .AddEntityFrameworkStores<ApplicationDbContext>()
 .AddDefaultTokenProviders();
 
-// 3. JWT & Authentication
+// 3. JWT & Authentication Configuration
 builder.Services.AddScoped<TokenService>();
 var jwtSettings = builder.Configuration.GetSection("JwtSettings");
 var key = Encoding.UTF8.GetBytes(jwtSettings["Key"]!);
@@ -60,7 +60,23 @@ builder.Services.AddAuthentication(options =>
         ValidAudience = jwtSettings["Audience"],
         IssuerSigningKey = new SymmetricSecurityKey(key)
     };
+
+    options.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = context =>
+        {
+            var accessToken = context.Request.Query["access_token"];
+            var path = context.HttpContext.Request.Path;
+            if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/chatHub"))
+            {
+                context.Token = accessToken;
+            }
+            return Task.CompletedTask;
+        }
+    };
 });
+
+
 
 // 4. Register Services & Repositories
 builder.Services.AddControllers()
@@ -72,13 +88,14 @@ builder.Services.AddControllers()
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddAutoMapper(typeof(MappingProfile).Assembly);
+
 builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
 builder.Services.AddScoped<ICartRepository, CartRepository>();
 builder.Services.AddScoped<ISystemSettingRepository, SystemSettingRepository>();
 builder.Services.AddScoped<IFestivalRepository, FestivalRepository>();
 builder.Services.AddScoped<IEquipmentRepository, EquipmentRepository>();
 builder.Services.AddScoped<IDestinationRepository, DestinationRepository>();
-builder.Services.AddScoped<ITransportationRepository, TransportationRepository>();  
+builder.Services.AddScoped<ITransportationRepository, TransportationRepository>();
 builder.Services.AddScoped<IHeritageStayRepository, HeritageStayRepository>();
 builder.Services.AddScoped<ISouvenirRepository, SouvenirRepository>();
 builder.Services.AddScoped<IGuideRepository, GuideRepository>();
@@ -87,20 +104,23 @@ builder.Services.Configure<CloudinarySettings>(builder.Configuration.GetSection(
 builder.Services.AddScoped<IFileUploadService, FileUploadService>();
 builder.Services.AddScoped<ITourPhotoRepository, TourPhotoRepository>();
 
-// SignalR & CORS
+// 5. SignalR & CORS Configuration
 builder.Services.AddSignalR();
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowReactApp",
-        policy => policy.WithOrigins("http://localhost:5173")
-                          .AllowAnyMethod()
-                          .AllowAnyHeader()
-                          .AllowCredentials());
+    options.AddPolicy("AllowReactApp", // Fixed policy name to match usage
+        policy =>
+        {
+            policy.WithOrigins("http://localhost:5173", "http://localhost:5174") // Allow React dev ports
+                   .AllowAnyMethod()
+                   .AllowAnyHeader()
+                   .AllowCredentials(); // Required for SignalR/Chat
+        });
 });
 
 var app = builder.Build();
 
-// 5. Configure the HTTP request pipeline (Middleware Order)
+// 6. Middleware Pipeline Order (CRITICAL)
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -108,8 +128,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseStaticFiles();
 
-// الترتيب هنا حيوي جداً
+// CORS MUST be called before Authentication and Authorization
+app.UseRouting();
 app.UseCors("AllowReactApp");
 
 app.UseAuthentication();
@@ -118,7 +140,7 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapHub<ChatHub>("/chatHub");
 
-// 6. Data Seeding (قبل الـ Run النهائي)
+// 7. Data Seeding
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;

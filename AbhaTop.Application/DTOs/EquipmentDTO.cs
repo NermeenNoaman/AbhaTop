@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Microsoft.AspNetCore.Http;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -22,10 +23,12 @@ namespace AbhaTop.Application.DTOs
     }
 
     // ── Create ──────────────────────────────────────────
-    public class CreateEquipmentDto : EquipmentDTO { }
+    public class CreateEquipmentDto : EquipmentDTO {
+        public IFormFile? PhotoFile { get; set; }
+    }
 
     // ── Update ──────────────────────────────────────────
-    public class UpdateEquipmentDto : EquipmentDTO { }
+    public class UpdateEquipmentDto : CreateEquipmentDto { }
 
     // ── Response ────────────────────────────────────────
     public class EquipmentResponseDto : EquipmentDTO

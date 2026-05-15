@@ -47,12 +47,13 @@ public class AdminController : ControllerBase
     [HttpGet("pending-guides")]
     public async Task<IActionResult> GetPendingUsers()
     {
-        // 1. جلب كل المستخدمين اللي في رول Pending
-        var pendingUsers = await _userManager.GetUsersInRoleAsync("Pending");
+        // جلب كل المرشدين اللي دفعوا بس لسه الإدارة ما وافقتش عليهم (IsApproved = false)
+        var pendingGuides = await _context.Guides
+            .Include(g => g.User)
+            .Where(g => g.StartSubscription != null && g.IsApproved == false)
+            .ToListAsync();
 
-        var result = new List<object>();
-
-        foreach (var user in pendingUsers)
+        var result = pendingGuides.Select(guideData => new
         {
             // 2. البحث عن بيانات المرشد وشرط إن تاريخ انتهاء الاشتراك يكون موجود (يعني دفع)
             var guideData = await _context.Guides
