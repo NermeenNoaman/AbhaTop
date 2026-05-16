@@ -45,9 +45,7 @@ public partial class Guide
 
     public string? TourismlicensePDF { get; set; } = null!;
 
-    public bool IsDeleted { get; set; } = false;
-    public  string TourismlicensePDF { get; set; } = null!;
-
+    
 
     public virtual ICollection<Destination> Destinations { get; set; } = new List<Destination>();
 

@@ -120,7 +120,7 @@ namespace AbhaTop.API.Controllers
 
             if (destination == null) return NotFound();
 
-            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == guideId);
             if (destination.GuideId != guide?.GuideId) return Forbid("You do not have permission to edit this destination.");
 
             // Map existing fields
@@ -133,11 +133,11 @@ namespace AbhaTop.API.Controllers
                 // Check content type during update as well
                 if (contentType.Contains("video"))
                 {
-                    destination.MainPhoto = await _fileUploadService.UploadVideoAsync(dto.PhotoFile);
+                    destination.MainPhoto = await _fileUpload.UploadVideoAsync(dto.PhotoFile);
                 }
                 else
                 {
-                    destination.MainPhoto = await _fileUploadService.UploadImageAsync(dto.PhotoFile);
+                    destination.MainPhoto = await _fileUpload.UploadImageAsync(dto.PhotoFile);
                 }
             }
 

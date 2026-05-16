@@ -17,8 +17,7 @@ namespace AbhaTop.Application.DTOs.Auth
         [Required(ErrorMessage = "Password is required.")]
         [StringLength(100, MinimumLength = 8)]
         public string Password { get; set; }
-        [EmailAddress(ErrorMessage = "Invalid email format.")]
-        public string Email { get; set; }
+        
         [Required(ErrorMessage = "Account type is required.")]
         public string AccountType { get; set; }
     }

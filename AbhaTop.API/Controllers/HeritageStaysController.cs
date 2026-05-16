@@ -73,7 +73,7 @@ namespace AbhaTop.API.Controllers
 
             if (dto.File != null)
             {
-                heritageStay.MainImage = await _fileUploadService.UploadImageAsync(dto.File);
+                heritageStay.MainImage = await _fileUpload.UploadImageAsync(dto.File);
             }
 
             await _repository.AddAsync(heritageStay);
@@ -94,7 +94,7 @@ namespace AbhaTop.API.Controllers
 
             if (dto.File != null)
             {
-                heritageStay.MainImage = await _fileUploadService.UploadImageAsync(dto.File);
+                heritageStay.MainImage = await _fileUpload.UploadImageAsync(dto.File);
             }
 
             _repository.Update(heritageStay);

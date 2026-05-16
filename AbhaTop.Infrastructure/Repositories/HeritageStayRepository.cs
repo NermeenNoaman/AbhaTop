@@ -45,10 +45,6 @@ namespace AbhaTop.Infrastructure.Repositories
             if (parameters.Guests.HasValue)
                 query = query.Where(h => h.MaxGuests >= parameters.Guests.Value);
 
-            // Availability Filter
-            if (parameters.IsAvailable.HasValue)
-                query = query.Where(h => h.IsAvailable == parameters.IsAvailable.Value);
-
             // Pagination
             var totalCount = await query.CountAsync();
             var data = await query

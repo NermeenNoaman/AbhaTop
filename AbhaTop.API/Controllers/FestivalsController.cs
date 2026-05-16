@@ -75,12 +75,12 @@ namespace AbhaTop.API.Controllers
                 if (contentType.Contains("video"))
                 {
                     // رفعه كفيديو على Cloudinary
-                    festival.Image = await _fileUploadService.UploadVideoAsync(dto.File);
+                    festival.Image = await _fileUpload.UploadVideoAsync(dto.File);
                 }
                 else
                 {
                     // رفعه كصورة على السيرفر المحلي
-                    festival.Image = await _fileUploadService.UploadImageAsync(dto.File);
+                    festival.Image = await _fileUpload.UploadImageAsync(dto.File);
                 }
             }
             await _repository.AddAsync(festival);
@@ -105,11 +105,11 @@ namespace AbhaTop.API.Controllers
                 var contentType = dto.File.ContentType.ToLower();
                 if (contentType.Contains("video"))
                 {
-                    festival.Image = await _fileUploadService.UploadVideoAsync(dto.File);
+                    festival.Image = await _fileUpload.UploadVideoAsync(dto.File);
                 }
                 else
                 {
-                    festival.Image = await _fileUploadService.UploadImageAsync(dto.File);
+                    festival.Image = await  _fileUpload.UploadImageAsync(dto.File);
                 }
             }
 
