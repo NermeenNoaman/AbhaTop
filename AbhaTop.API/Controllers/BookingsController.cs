@@ -288,6 +288,73 @@ namespace AbhaTop.API.Controllers
             });
         }
 
+        //─── Get All pending Bookings ─────────────────────────────────────
+
+        [HttpGet("pending")]
+        [Authorize(Roles = "Admin,Employee,TourGuide")]
+        public async Task<IActionResult> GetPendingBookings([FromQuery] BaseQueryParameters parameters)
+        {
+            var query = _context.Bookings
+                .Where(b => b.Status == "Pending")
+                .AsQueryable();
+
+            // لو TourGuide — بس اللي بتاعه
+            if (User.IsInRole("TourGuide"))
+            {
+                var guideUserId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                var guide = await _context.Guides
+                    .FirstOrDefaultAsync(g => g.UserId == guideUserId);
+
+                if (guide == null)
+                    return NotFound("Guide profile not found.");
+
+                query = query.Where(b => b.BookingDetails
+                    .Any(d => d.GuideId == guide.GuideId));
+            }
+
+            var totalCount = await query.CountAsync();
+
+            var data = await query
+                .Include(b => b.BookingDetails)
+                .Include(b => b.User)
+                .OrderBy(b => b.BookingDate)
+                .Skip((parameters.PageNumber - 1) * parameters.PageSize)
+                .Take(parameters.PageSize)
+                .ToListAsync();
+
+            var mapped = data.Select(b => new BookingAdminDTO
+            {
+                BookingNumber = b.BookingNumber,
+                UserId = b.UserId,
+                UserName = b.User?.FullName ?? "",
+                TotalAmount = b.TotalAmount,
+                BookingDate = b.BookingDate,
+                StartDate = b.StartDate,
+                EndDate = b.EndDate,
+                PaymentMethod = b.PaymentMethod,
+                Notes = b.Notes,
+                Status = b.Status,
+                DateCancelled = b.DateCanselled,
+                BookingDetails = b.BookingDetails.Select(d => new BookingDetailDTO
+                {
+                    EntityId = d.EntityId,
+                    EntityType = d.EntityType.ToString(),
+                    PriceAtBooking = d.PriceAtBooking,
+                    NoOfAdults = d.NoOfAdults,
+                    NoOfChildren = d.NoOfChildren,
+                    NoOfElderly = d.NoOfElderly
+                }).ToList()
+            });
+
+            return Ok(new
+            {
+                data = mapped,
+                totalCount,
+                parameters.PageNumber,
+                parameters.PageSize
+            });
+        }
+
         //─── Get All Bookings (TourGuide) ─────────────────────────────────────
 
         [HttpGet("my-guide-bookings")]
