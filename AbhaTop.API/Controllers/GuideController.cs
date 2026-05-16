@@ -99,10 +99,10 @@ namespace AbhaTop.API.Controllers
 
             // معالجة الصور (بنرفع الصورة الجديدة بس لو اترفعت)
             if (dto.ProfilePhoto != null)
-                guide.ProfilePhoto = await _fileUploadService.UploadImageAsync(dto.ProfilePhoto);
+                guide.ProfilePhoto = await _fileUpload.UploadImageAsync(dto.ProfilePhoto);
 
             if (dto.TourismlicensePDF != null)
-                guide.TourismlicensePDF = await _fileUploadService.UploadImageAsync(dto.TourismlicensePDF);
+                guide.TourismlicensePDF = await _fileUpload.UploadImageAsync(dto.TourismlicensePDF);
 
             // تحديث القوائم (Languages, Areas, Specializations)
             guide.LanguagesAr = dto.LanguagesAr != null ? string.Join(", ", dto.LanguagesAr) : guide.LanguagesAr;
@@ -215,22 +215,22 @@ namespace AbhaTop.API.Controllers
                     guide.GuideId,
                     guide.UserId,
                     guide.NameAr,
+                    guide.NameEn,
                     guide.BioAr,
                     guide.BioEn,
                     guide.IDnumber,
                     guide.Tourismlicense,
-                    guide.IDnumber,
-                    guide.TourismlicensePDF,
-                    guide.ProfilePhoto,
                     guide.LanguagesAr,
+                    guide.LanguagesEn,
                     guide.CoverageAreaAr,
+                    guide.CoverageAreaEn,
                     guide.SpecializationsAr,
+                    guide.SpecializationsEn,
                     UserPhone = guide.User.PhoneNumber,
                     guide.StartSubscription,
                     guide.SubscriptionExpiry,
                     guide.IsApproved,
-                    guide.IsDeleted,
-                    guide.Status
+                    guide.IsDeleted
                 });
             }
 
@@ -374,7 +374,7 @@ namespace AbhaTop.API.Controllers
             // تحديث صورة البروفايل فقط إذا تم رفع صورة جديدة
             if (newProfilePhoto != null)
             {
-                guide.ProfilePhoto = await _fileUploadService.UploadImageAsync(newProfilePhoto);
+                guide.ProfilePhoto = await _fileUpload.UploadImageAsync(newProfilePhoto);
             }
 
             // تحديث باقي الحقول (Languages, Specializations, etc.) بنفس الطريقة السابقة

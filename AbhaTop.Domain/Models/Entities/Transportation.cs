@@ -25,5 +25,4 @@ public partial class Transportation
 
     public string? VehcleTypeAr { get; set; }
 
-    public virtual ICollection<BookingDetail> BookingDetails { get; set; } = new List<BookingDetail>();
 }

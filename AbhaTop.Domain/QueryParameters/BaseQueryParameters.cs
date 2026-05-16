@@ -55,7 +55,7 @@ namespace AbhaTop.Domain.QueryParameters
 
         public int? Guests { get; set; }
 
-        public bool? IsAvailable { get; set; }
+        
     }
 
     public class EquipmentQueryParameters : BaseQueryParameters {
@@ -96,5 +96,11 @@ namespace AbhaTop.Domain.QueryParameters
         public string? Specialization { get; set; }
 
         public bool? Status { get; set; }
+    }
+
+    public class BookingQueryParameters : BaseQueryParameters
+    {
+        public int? UserId { get; set; }
+        public int? GuideId { get; set; }
     }
 }

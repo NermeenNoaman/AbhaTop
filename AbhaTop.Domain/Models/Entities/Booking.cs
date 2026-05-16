@@ -3,6 +3,11 @@ using System.Collections.Generic;
 
 namespace AbhaTop.Domain.Models.Entities;
 
+public enum BookingEntityType
+{
+    Destination,
+    HeritageStay
+}
 public partial class Booking
 {
     public int BookingNumber { get; set; }
@@ -15,7 +20,7 @@ public partial class Booking
 
     public DateOnly StartDate { get; set; }
 
-    public DateOnly? EndDate { get; set; }
+    public DateOnly EndDate { get; set; }
 
     public string PaymentMethod { get; set; } = null!;
 
@@ -23,7 +28,6 @@ public partial class Booking
 
     public string Status { get; set; } = null!;
 
-    public decimal? Refund { get; set; }
 
     public DateOnly? DateCanselled { get; set; }
 
