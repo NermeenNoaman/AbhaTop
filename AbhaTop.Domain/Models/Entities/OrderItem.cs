@@ -12,6 +12,7 @@ public partial class OrderItem
     public string EntityType { get; set; } = null!;
 
     public int EntityId { get; set; }
+    public int Quantity { get; set; }
 
     public decimal FinalPrice { get; set; }
 
