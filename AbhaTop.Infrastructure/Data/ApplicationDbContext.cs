@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 namespace AbhaTop.Infrastructure.Data;
+
 using AbhaTop.Domain.Models;
 using AbhaTop.Domain.Models.Entities;
 using Microsoft.AspNetCore.Identity;
@@ -12,12 +13,12 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
     public ApplicationDbContext()
     {
     }
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         optionsBuilder.ConfigureWarnings(warnings =>
             warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
     }
-
 
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options)
@@ -25,55 +26,30 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
     }
 
     public virtual DbSet<Activity> Activities { get; set; }
-
     public virtual DbSet<Booking> Bookings { get; set; }
-
     public virtual DbSet<BookingDetail> BookingDetails { get; set; }
-
     public virtual DbSet<BookingStatus> BookingStatuses { get; set; }
-
     public virtual DbSet<Cart> Carts { get; set; }
-
     public virtual DbSet<CartItem> CartItems { get; set; }
-
     public virtual DbSet<ChatRoom> ChatRooms { get; set; }
-
     public virtual DbSet<Destination> Destinations { get; set; }
-
     public virtual DbSet<EntitiesPhoto> EntitiesPhotos { get; set; }
-
     public virtual DbSet<Equipment> Equipments { get; set; }
-
     public virtual DbSet<Event> Events { get; set; }
-
     public virtual DbSet<Festival> Festivals { get; set; }
-
     public virtual DbSet<Guide> Guides { get; set; }
-
     public virtual DbSet<HeritageStay> HeritageStays { get; set; }
-
     public virtual DbSet<Invoice> Invoices { get; set; }
-
     public virtual DbSet<Message> Messages { get; set; }
-
     public virtual DbSet<Order> Orders { get; set; }
-
     public virtual DbSet<OrderItem> OrderItems { get; set; }
-
     public virtual DbSet<RefreshToken> RefreshToken { get; set; }
-
     public virtual DbSet<Review> Reviews { get; set; }
-
     public virtual DbSet<Souvenir> Souvenirs { get; set; }
-
     public virtual DbSet<SystemSetting> SystemSettings { get; set; }
-
     public virtual DbSet<TourPhoto> TourPhotos { get; set; }
-
     public virtual DbSet<Transaction> Transactions { get; set; }
-
     public virtual DbSet<Transportation> Transportations { get; set; }
-
     public virtual DbSet<Wallet> Wallets { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -96,10 +72,8 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         modelBuilder.Entity<Booking>(entity =>
         {
             entity.HasKey(e => e.BookingNumber);
-
             entity.Property(e => e.DateCanselled).HasColumnName("dateCanselled");
             entity.Property(e => e.PaymentMethod).HasMaxLength(20);
-            entity.Property(e => e.Refund).HasColumnType("decimal(9, 2)");
             entity.Property(e => e.Status).HasMaxLength(20);
             entity.Property(e => e.TotalAmount).HasColumnType("decimal(9, 2)");
             entity.Property(e => e.UserId).HasColumnName("userID");
@@ -157,9 +131,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
 
         modelBuilder.Entity<BookingStatus>(entity =>
         {
-            entity.Property(e => e.Id)
-                .ValueGeneratedNever()
-                .HasColumnName("id");
+            entity.Property(e => e.Id).ValueGeneratedNever().HasColumnName("id");
             entity.Property(e => e.BookingId).HasColumnName("BookingID");
             entity.Property(e => e.NewStatus).HasMaxLength(20);
             entity.Property(e => e.OldStatus).HasMaxLength(20);
@@ -179,10 +151,8 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         modelBuilder.Entity<Cart>(entity =>
         {
             entity.ToTable("Cart");
-
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.CreatedAt).HasColumnName("createdAt");
-
             entity.HasOne(d => d.User).WithMany(p => p.Carts)
                 .HasForeignKey(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
@@ -192,15 +162,11 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         modelBuilder.Entity<CartItem>(entity =>
         {
             entity.ToTable("CartItem");
-
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.CartId).HasColumnName("cartId");
             entity.Property(e => e.EntityType).HasMaxLength(100);
-            entity.Property(e => e.InsuranceAmount)
-                .HasColumnType("decimal(9, 2)")
-                .HasColumnName("insuranceAmount");
+            entity.Property(e => e.InsuranceAmount).HasColumnType("decimal(9, 2)").HasColumnName("insuranceAmount");
             entity.Property(e => e.UnitPrice).HasColumnType("decimal(9, 2)");
-
             entity.HasOne(d => d.Cart).WithMany(p => p.CartItems)
                 .HasForeignKey(d => d.CartId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
@@ -233,14 +199,10 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         modelBuilder.Entity<EntitiesPhoto>(entity =>
         {
             entity.Property(e => e.Id).HasColumnName("id");
-            entity.Property(e => e.Description)
-                .HasMaxLength(500)
-                .HasColumnName("description");
+            entity.Property(e => e.Description).HasMaxLength(500).HasColumnName("description");
             entity.Property(e => e.EntityId).HasColumnName("EntityID");
             entity.Property(e => e.EntityType).HasMaxLength(100);
-            entity.Property(e => e.Title)
-                .HasMaxLength(50)
-                .HasColumnName("title");
+            entity.Property(e => e.Title).HasMaxLength(50).HasColumnName("title");
 
             entity.HasOne(d => d.Entity).WithMany(p => p.EntitiesPhotos)
                 .HasForeignKey(d => d.EntityId)
@@ -290,9 +252,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         modelBuilder.Entity<Event>(entity =>
         {
             entity.Property(e => e.Id).HasColumnName("id");
-            entity.Property(e => e.AgeRange)
-                .HasMaxLength(10)
-                .IsFixedLength();
+            entity.Property(e => e.AgeRange).HasMaxLength(10).IsFixedLength();
             entity.Property(e => e.Emage).HasColumnName("emage");
             entity.Property(e => e.LocationAr).HasMaxLength(50);
             entity.Property(e => e.LocationEn).HasMaxLength(50);
@@ -347,7 +307,6 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         modelBuilder.Entity<HeritageStay>(entity =>
         {
             entity.ToTable("Heritage Stays");
-
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.LocationAr).HasMaxLength(50);
             entity.Property(e => e.LocationEn).HasMaxLength(50);
@@ -358,58 +317,37 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
 
         modelBuilder.Entity<Invoice>(entity =>
         {
-            entity.ToTable("Invoice");
+            entity.ToTable("Invoice"); 
 
             entity.Property(e => e.Id)
-                .ValueGeneratedNever()
-                .HasColumnName("id");
-            entity.Property(e => e.InsuranceAmount).HasColumnType("decimal(9, 2)");
-            entity.Property(e => e.InvoiceType)
-                .HasMaxLength(100)
-                .HasColumnName("invoiceType");
-            entity.Property(e => e.ProcessId).HasColumnName("processID");
-            entity.Property(e => e.ProcessType).HasMaxLength(50);
-            entity.Property(e => e.Subtotal)
-                .HasColumnType("decimal(9, 2)")
-                .HasColumnName("subtotal");
-            entity.Property(e => e.VatAmount)
-                .HasColumnType("decimal(9, 2)")
-                .HasColumnName("vatAmount");
+            .ValueGeneratedOnAdd()
+            .HasColumnName("id");
+            entity.Property(e => e.OrderId).HasColumnName("OrderId"); // استخدام العمود الحقيقي
+            entity.Property(e => e.BookingId).HasColumnName("BookingId"); // استخدام العمود الحقيقي
 
-            entity.HasOne(d => d.Process).WithMany(p => p.Invoices)
-                .HasForeignKey(d => d.ProcessId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_Invoice_Bookings");
+            entity.HasOne(d => d.Order)
+                .WithMany(p => p.Invoices)
+                .HasForeignKey(d => d.OrderId)
+                .OnDelete(DeleteBehavior.SetNull);
 
-            entity.HasOne(d => d.ProcessNavigation).WithMany(p => p.Invoices)
-                .HasForeignKey(d => d.ProcessId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_Invoice_Orders");
+            entity.HasOne(d => d.Booking)
+                .WithMany(p => p.Invoices)
+                .HasForeignKey(d => d.BookingId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
 
         modelBuilder.Entity<Order>(entity =>
         {
             entity.HasKey(e => e.OrderNumber);
-
             entity.Property(e => e.OrderNumber).HasColumnName("orderNumber");
-            entity.Property(e => e.GrandTotal)
-                .HasColumnType("decimal(9, 2)")
-                .HasColumnName("grandTotal");
-            entity.Property(e => e.PaymentMethod)
-                .HasMaxLength(100)
-                .HasColumnName("paymentMethod");
+            entity.Property(e => e.GrandTotal).HasColumnType("decimal(9, 2)").HasColumnName("grandTotal");
+            entity.Property(e => e.PaymentMethod).HasMaxLength(100).HasColumnName("paymentMethod");
             entity.Property(e => e.PaymentStatus).HasMaxLength(50);
-            entity.Property(e => e.Status)
-                .HasMaxLength(50)
-                .HasColumnName("status");
-            entity.Property(e => e.TotalBase)
-                .HasColumnType("decimal(9, 2)")
-                .HasColumnName("totalBase");
+            entity.Property(e => e.Status).HasMaxLength(50).HasColumnName("status");
+            entity.Property(e => e.TotalBase).HasColumnType("decimal(9, 2)").HasColumnName("totalBase");
             entity.Property(e => e.TotalInsurance).HasColumnType("decimal(9, 2)");
-            entity.Property(e => e.TotalVat)
-                .HasColumnType("decimal(9, 2)")
-                .HasColumnName("totalVat");
+            entity.Property(e => e.TotalVat).HasColumnType("decimal(9, 2)").HasColumnName("totalVat");
             entity.Property(e => e.UserId).HasColumnName("userID");
 
             entity.HasOne(d => d.User).WithMany(p => p.Orders)
@@ -421,13 +359,9 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         modelBuilder.Entity<OrderItem>(entity =>
         {
             entity.Property(e => e.Id).HasColumnName("id");
-            entity.Property(e => e.DurationInHours)
-                .HasColumnType("decimal(6, 2)")
-                .HasColumnName("durationInHours");
+            entity.Property(e => e.DurationInHours).HasColumnType("decimal(6, 2)").HasColumnName("durationInHours");
             entity.Property(e => e.EntityType).HasMaxLength(50);
-            entity.Property(e => e.FinalPrice)
-                .HasColumnType("decimal(9, 2)")
-                .HasColumnName("finalPrice");
+            entity.Property(e => e.FinalPrice).HasColumnType("decimal(9, 2)").HasColumnName("finalPrice");
             entity.Property(e => e.OrderNumber).HasColumnName("orderNumber");
 
             entity.HasOne(d => d.OrderNumberNavigation).WithMany(p => p.OrderItems)
@@ -439,7 +373,6 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         modelBuilder.Entity<RefreshToken>(entity =>
         {
             entity.ToTable("RefreshTokens");
-
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.Created).HasColumnType("datetime");
             entity.Property(e => e.Expires).HasColumnType("datetime");
@@ -456,9 +389,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.EntityId).HasColumnName("EntityID");
             entity.Property(e => e.EntityType).HasMaxLength(100);
-            entity.Property(e => e.Rate)
-                .HasColumnType("decimal(1, 0)")
-                .HasColumnName("rate");
+            entity.Property(e => e.Rate).HasColumnType("decimal(1, 0)").HasColumnName("rate");
             entity.Property(e => e.ReviewText).HasColumnName("reviewText");
             entity.Property(e => e.UserId).HasColumnName("userID");
 
@@ -478,9 +409,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.IsDeleted).HasColumnName("isDeleted");
             entity.Property(e => e.MainImage).HasColumnName("mainImage");
-            entity.Property(e => e.Price)
-                .HasColumnType("decimal(9, 2)")
-                .HasColumnName("price");
+            entity.Property(e => e.Price).HasColumnType("decimal(9, 2)").HasColumnName("price");
             entity.Property(e => e.Stock).HasColumnName("stock");
             entity.Property(e => e.TitleAr).HasMaxLength(50);
             entity.Property(e => e.TitleEn).HasMaxLength(50);
@@ -499,7 +428,6 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         {
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.GuideId).HasColumnName("GuideID");
-
             entity.HasOne(d => d.Guide).WithMany(p => p.TourPhotos)
                 .HasForeignKey(d => d.GuideId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
@@ -510,10 +438,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         {
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.Amount).HasColumnType("decimal(9, 2)");
-            entity.Property(e => e.Type)
-                .HasMaxLength(50)
-                .HasColumnName("type");
-
+            entity.Property(e => e.Type).HasMaxLength(50).HasColumnName("type");
             entity.HasOne(d => d.Wallet).WithMany(p => p.Transactions)
                 .HasForeignKey(d => d.WalletId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
@@ -523,22 +448,15 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         modelBuilder.Entity<Transportation>(entity =>
         {
             entity.ToTable("transportations");
-
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.IsAvailable).HasColumnName("isAvailable");
             entity.Property(e => e.IsDeleted).HasColumnName("isDeleted");
             entity.Property(e => e.IsWithDriver).HasColumnName("isWithDriver");
             entity.Property(e => e.TitleAr).HasMaxLength(50);
             entity.Property(e => e.TitleEn).HasMaxLength(50);
-            entity.Property(e => e.VehcleTypeAr)
-                .HasMaxLength(500)
-                .HasColumnName("vehcleTypeAr");
-            entity.Property(e => e.VehcleTypeEn)
-                .HasMaxLength(500)
-                .HasColumnName("vehcleTypeEn");
+            entity.Property(e => e.VehcleTypeAr).HasMaxLength(500).HasColumnName("vehcleTypeAr");
+            entity.Property(e => e.VehcleTypeEn).HasMaxLength(500).HasColumnName("vehcleTypeEn");
         });
-
-        
 
         modelBuilder.Entity<Wallet>(entity =>
         {

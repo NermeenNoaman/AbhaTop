@@ -102,13 +102,42 @@ namespace AbhaTop.API.Controllers
             if (user == null)
                 return Unauthorized("Invalid phone number or password.");
 
-            // ✅ تم إزالة المنع هنا: مسموح للـ Pending بالدخول للحصول على Token لإكمال الملف الشخصي
             var result = await _signInManager.CheckPasswordSignInAsync(user, dto.Password, lockoutOnFailure: true);
             if (!result.Succeeded)
                 return Unauthorized("Invalid phone number or password.");
 
             var roles = await _userManager.GetRolesAsync(user);
-            var token = _tokenService.GenerateJwtToken(user, roles);
+            var updatedRoles = roles.ToList();
+
+            if (updatedRoles.Contains("Pending"))
+            {
+                var guideProfile = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == user.Id);
+
+                if (guideProfile != null)
+                {
+                    if (guideProfile.StartSubscription == null)
+                    {
+                        // المرحلة: ملأ البيانات بس لسه ما دفعش الـ 300 ريال
+                        updatedRoles.Clear();
+                        updatedRoles.Add("PendingPayment");
+                    }
+                    else if (guideProfile.StartSubscription != null && guideProfile.Status == false)
+                    {
+                        // المرحلة: دفع الـ 300 ريال وفي انتظار موافقة الأدمن مانيوال
+                        updatedRoles.Clear();
+                        updatedRoles.Add("PendingAdminApproval");
+                    }
+                }
+            }
+            else if (updatedRoles.Contains("TourGuide"))
+            {
+                // 🔐 العودة للأصل: الحساب معتمد، يثبت على الرول الأصلية للمشروع كاملاً
+                updatedRoles.Clear();
+                updatedRoles.Add("TourGuide");
+            }
+
+            // توليد الـ Token بالـ Roles الأصلية والمستقرة للمشروع
+            var token = _tokenService.GenerateJwtToken(user, updatedRoles);
             var refreshToken = await _tokenService.GenerateAndSaveRefreshTokenAsync(user);
 
             return Ok(new AuthResponseDto
@@ -142,7 +171,33 @@ namespace AbhaTop.API.Controllers
 
             var user = storedToken.User;
             var roles = await _userManager.GetRolesAsync(user);
-            var newJwtToken = _tokenService.GenerateJwtToken(user, roles);
+            var updatedRoles = roles.ToList();
+
+            if (updatedRoles.Contains("Pending"))
+            {
+                var guideProfile = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == user.Id);
+                if (guideProfile != null)
+                {
+                    if (guideProfile.StartSubscription == null)
+                    {
+                        updatedRoles.Clear();
+                        updatedRoles.Add("PendingPayment");
+                    }
+                    else if (guideProfile.StartSubscription != null && guideProfile.Status == false)
+                    {
+                        updatedRoles.Clear();
+                        updatedRoles.Add("PendingAdminApproval");
+                    }
+                }
+            }
+            else if (updatedRoles.Contains("TourGuide"))
+            {
+                // 🔐 العودة للأصل: تثبيت الرول على TourGuide منعاً لكسر أي API آخر بعد الـ Refresh
+                updatedRoles.Clear();
+                updatedRoles.Add("TourGuide");
+            }
+
+            var newJwtToken = _tokenService.GenerateJwtToken(user, updatedRoles);
             var newRefreshToken = await _tokenService.GenerateAndSaveRefreshTokenAsync(user);
 
             return Ok(new AuthResponseDto

@@ -110,7 +110,6 @@ public class AdminController : ControllerBase
         if (user == null)
             return NotFound("User not found.");
 
-        // 1. حذف الـ Refresh Tokens (دي لازم تتم لأنها بتتكريت وقت الـ Login)
         var refreshTokens = _context.RefreshToken.Where(t => t.UserId == userId);
         if (refreshTokens.Any())
         {
@@ -124,20 +123,16 @@ public class AdminController : ControllerBase
 
         if (guide != null)
         {
-            // 3. حذف الصور "فقط إذا كانت موجودة" (لو فاضية مش هيعمل حاجة)
             if (guide.TourPhotos != null && guide.TourPhotos.Any())
             {
                 _context.TourPhotos.RemoveRange(guide.TourPhotos);
             }
 
-            // 4. حذف سجل المرشد
             _context.Guides.Remove(guide);
         }
 
-        // حفظ التغييرات لتفريغ القيود (Constraints)
         await _context.SaveChangesAsync();
 
-        // 5. الآن حذف اليوزر الأساسي من الـ Identity
         var result = await _userManager.DeleteAsync(user);
         if (!result.Succeeded)
             return BadRequest(result.Errors);
@@ -174,27 +169,22 @@ public class AdminController : ControllerBase
     [HttpDelete("delete-employee/{userId}")]
     public async Task<IActionResult> DeleteEmployee(int userId)
     {
-        // 1. البحث عن المستخدم في الـ Identity
         var user = await _userManager.FindByIdAsync(userId.ToString());
         if (user == null)
             return NotFound(new { Message = "الموظف غير موجود." });
 
-        // 2. التأكد إن المستخدم ده فعلاً موظف (لزيادة الأمان)
         var isEmployee = await _userManager.IsInRoleAsync(user, "Employee");
         if (!isEmployee)
             return BadRequest(new { Message = "هذا المستخدم ليس موظفاً، لا يمكن حذفه من هنا." });
 
-        // 3. حذف الـ Refresh Tokens المرتبطة به عشان ما يقدرش يعمل Session جديدة
         var refreshTokens = _context.RefreshToken.Where(t => t.UserId == userId);
         if (refreshTokens.Any())
         {
             _context.RefreshToken.RemoveRange(refreshTokens);
         }
 
-        // حفظ تغييرات التوكينز قبل حذف اليوزر
         await _context.SaveChangesAsync();
 
-        // 4. حذف الموظف نهائياً من الـ Identity
         var result = await _userManager.DeleteAsync(user);
 
         if (!result.Succeeded)

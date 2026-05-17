@@ -83,7 +83,7 @@ namespace AbhaTop.API.Controllers
         }
 
         // GET: api/Booking/requests
-        [Authorize(Roles = "Admin,Employee,TourGuide")]
+        [Authorize(Roles = "Admin,Employee,TourGuide,ApprovedGuide")]
         [HttpGet("requests")]
         public async Task<IActionResult> GetPendingRequests()
         {
