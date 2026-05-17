@@ -24,7 +24,9 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
             maxRetryCount: 5,
             maxRetryDelay: TimeSpan.FromSeconds(30),
             errorNumbersToAdd: null);
-    }));
+    }).EnableSensitiveDataLogging()  // ? ??? ??????? ???
+           .LogTo(Console.WriteLine, Microsoft.Extensions.Logging.LogLevel.Information)
+);
 
 // 2. Identity Configuration
 builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
@@ -98,9 +100,13 @@ builder.Services.AddScoped<IEquipmentRepository, EquipmentRepository>();
 builder.Services.AddScoped<IDestinationRepository, DestinationRepository>();
 builder.Services.AddScoped<ITransportationRepository, TransportationRepository>();
 builder.Services.AddScoped<IHeritageStayRepository, HeritageStayRepository>();
-
+builder.Services.AddScoped<ISouvenirRepository, SouvenirRepository>();
+builder.Services.AddScoped<IGuideRepository, GuideRepository>();
+builder.Services.AddScoped<IEntityPhotoRepository, EntityPhotoRepository>();
 builder.Services.Configure<CloudinarySettings>(builder.Configuration.GetSection("CloudinarySettings"));
 builder.Services.AddScoped<IFileUploadService, FileUploadService>();
+builder.Services.AddScoped<ITourPhotoRepository, TourPhotoRepository>();
+builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 
 // 5. SignalR & CORS Configuration
 builder.Services.AddSignalR();

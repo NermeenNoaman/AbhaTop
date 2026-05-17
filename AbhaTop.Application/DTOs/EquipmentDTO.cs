@@ -34,6 +34,5 @@ namespace AbhaTop.Application.DTOs
     public class EquipmentResponseDto : EquipmentDTO
     {
         public int Id { get; set; }
-        public List<string> PhotoUrls { get; set; } = new();
     }
 }

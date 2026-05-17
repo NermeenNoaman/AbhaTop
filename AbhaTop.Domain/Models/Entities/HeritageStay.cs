@@ -26,8 +26,6 @@ public partial class HeritageStay
     public string DescriptionAr { get; set; } = null!;
 
     public bool IsDeleted { get; set; }
+    
 
-    public virtual ICollection<BookingDetail> BookingDetails { get; set; } = new List<BookingDetail>();
-
-    public virtual ICollection<EntitiesPhoto> EntitiesPhotos { get; set; } = new List<EntitiesPhoto>();
 }

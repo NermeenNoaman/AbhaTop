@@ -1,5 +1,6 @@
 ﻿
 using AbhaTop.Domain.Models.Entities;
+using AbhaTop.Domain.QueryParameters;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,9 +11,8 @@ namespace AbhaTop.Domain.Interfaces
 {
     public interface IDestinationRepository:IGenericRepository<Destination>
     {
-        Task<(IEnumerable<Destination> Data, int TotalCount)> GetAllWithPhotosAsync(
-         QueryParameters.DestinationQueryParameters parameters);
-        Task<Destination?> GetByIdWithPhotosAsync(int id);
+        Task<PagedResult<Destination>> GetAllAsync(DestinationQueryParameters parameters);
+        
 
     }
 }

@@ -25,7 +25,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
     {
     }
 
-    public virtual DbSet<Activity> Activities { get; set; }
+
     public virtual DbSet<Booking> Bookings { get; set; }
     public virtual DbSet<BookingDetail> BookingDetails { get; set; }
     public virtual DbSet<BookingStatus> BookingStatuses { get; set; }
@@ -35,7 +35,8 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
     public virtual DbSet<Destination> Destinations { get; set; }
     public virtual DbSet<EntitiesPhoto> EntitiesPhotos { get; set; }
     public virtual DbSet<Equipment> Equipments { get; set; }
-    public virtual DbSet<Event> Events { get; set; }
+
+
     public virtual DbSet<Festival> Festivals { get; set; }
     public virtual DbSet<Guide> Guides { get; set; }
     public virtual DbSet<HeritageStay> HeritageStays { get; set; }
@@ -56,18 +57,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.Entity<Activity>(entity =>
-        {
-            entity.Property(e => e.Id).HasColumnName("id");
-            entity.Property(e => e.ActivityTypeAr).HasMaxLength(50);
-            entity.Property(e => e.ActivityTypeEn).HasMaxLength(50);
-            entity.Property(e => e.LocationAr).HasMaxLength(50);
-            entity.Property(e => e.LocationEn).HasMaxLength(50);
-            entity.Property(e => e.NoOfIndividuals).HasColumnName("noOfIndividuals");
-            entity.Property(e => e.Price).HasColumnType("decimal(4, 2)");
-            entity.Property(e => e.TitleAr).HasMaxLength(50);
-            entity.Property(e => e.TitleEn).HasMaxLength(50);
-        });
+        
 
         modelBuilder.Entity<Booking>(entity =>
         {
@@ -88,50 +78,33 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         {
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.EntityId).HasColumnName("EntityID");
-            entity.Property(e => e.EntityType).HasMaxLength(50);
+            entity.Property(e => e.EntityType)
+                .HasConversion<string>()
+                .HasMaxLength(50);
             entity.Property(e => e.GuideId).HasColumnName("GuideID");
-            entity.Property(e => e.InsuranceAmount).HasColumnType("decimal(9, 2)");
+            
             entity.Property(e => e.PriceAtBooking).HasColumnType("decimal(9, 2)");
 
-            entity.HasOne(d => d.BookingNumberNavigation).WithMany(p => p.BookingDetails)
+            entity.HasOne(d => d.BookingNumberNavigation)
+                .WithMany(p => p.BookingDetails)
                 .HasForeignKey(d => d.BookingNumber)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_BookingDetails_Bookings");
 
-            entity.HasOne(d => d.Entity).WithMany(p => p.BookingDetails)
-                .HasForeignKey(d => d.EntityId)
+            // ✅ ربط صريح بالـ navigation property
+            entity.HasOne(d => d.Guide)
+                .WithMany(g => g.BookingDetails) // ✅ حدد الـ collection صراحةً
+                .HasForeignKey(d => d.GuideId)
+                .IsRequired(false)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_BookingDetails_Guides");
-
-            entity.HasOne(d => d.EntityNavigation).WithMany(p => p.BookingDetails)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_BookingDetails_Activities");
-
-            entity.HasOne(d => d.Entity1).WithMany(p => p.BookingDetails)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_BookingDetails_Destinations");
-
-            entity.HasOne(d => d.Entity2).WithMany(p => p.BookingDetails)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_BookingDetails_Equipments");
-
-            entity.HasOne(d => d.Entity3).WithMany(p => p.BookingDetails)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_BookingDetails_Heritage Stays");
-
-            entity.HasOne(d => d.Entity4).WithMany(p => p.BookingDetails)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_BookingDetails_transportations");
         });
 
         modelBuilder.Entity<BookingStatus>(entity =>
         {
-            entity.Property(e => e.Id).ValueGeneratedNever().HasColumnName("id");
+            entity.Property(e => e.Id)
+                .ValueGeneratedOnAdd()
+                .HasColumnName("id");
             entity.Property(e => e.BookingId).HasColumnName("BookingID");
             entity.Property(e => e.NewStatus).HasMaxLength(20);
             entity.Property(e => e.OldStatus).HasMaxLength(20);
@@ -194,6 +167,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
             entity.Property(e => e.Price).HasColumnType("decimal(9, 2)");
             entity.Property(e => e.TitleAr).HasMaxLength(50);
             entity.Property(e => e.TitleEn).HasMaxLength(50);
+            entity.Property(e => e.DurationInDays).IsRequired(false);
         });
 
         modelBuilder.Entity<EntitiesPhoto>(entity =>
@@ -202,37 +176,12 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
             entity.Property(e => e.Description).HasMaxLength(500).HasColumnName("description");
             entity.Property(e => e.EntityId).HasColumnName("EntityID");
             entity.Property(e => e.EntityType).HasMaxLength(100);
-            entity.Property(e => e.Title).HasMaxLength(50).HasColumnName("title");
-
-            entity.HasOne(d => d.Entity).WithMany(p => p.EntitiesPhotos)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_EntitiesPhotos_Destinations");
-
-            entity.HasOne(d => d.EntityNavigation).WithMany(p => p.EntitiesPhotos)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_EntitiesPhotos_Equipments");
-
-            entity.HasOne(d => d.Entity1).WithMany(p => p.EntitiesPhotos)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_EntitiesPhotos_Events");
-
-            entity.HasOne(d => d.Entity2).WithMany(p => p.EntitiesPhotos)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_EntitiesPhotos_Festivals");
-
-            entity.HasOne(d => d.Entity3).WithMany(p => p.EntitiesPhotos)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_EntitiesPhotos_Heritage Stays");
-
-            entity.HasOne(d => d.Entity4).WithMany(p => p.EntitiesPhotos)
-                .HasForeignKey(d => d.EntityId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_EntitiesPhotos_Souvenirs");
+            entity.Property(e => e.Title)
+                 .HasMaxLength(50)
+                 .HasColumnName("title");
+            entity.Property(e => e.MediaType)
+                .HasConversion<string>()
+                .HasMaxLength(10);
         });
 
         modelBuilder.Entity<Equipment>(entity =>
@@ -249,19 +198,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
             entity.Property(e => e.UsingTypeEn).HasMaxLength(50);
         });
 
-        modelBuilder.Entity<Event>(entity =>
-        {
-            entity.Property(e => e.Id).HasColumnName("id");
-            entity.Property(e => e.AgeRange).HasMaxLength(10).IsFixedLength();
-            entity.Property(e => e.Emage).HasColumnName("emage");
-            entity.Property(e => e.LocationAr).HasMaxLength(50);
-            entity.Property(e => e.LocationEn).HasMaxLength(50);
-            entity.Property(e => e.TicketPrice).HasColumnType("decimal(18, 2)");
-            entity.Property(e => e.TitleAr).HasMaxLength(200);
-            entity.Property(e => e.TitleEn).HasMaxLength(200);
-            entity.Property(e => e.WorkingHours).HasMaxLength(100);
-        });
-
+       
         modelBuilder.Entity<Festival>(entity =>
         {
             entity.Property(e => e.Id).HasColumnName("id");
@@ -303,6 +240,8 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Guides_User");
         });
+
+        
 
         modelBuilder.Entity<HeritageStay>(entity =>
         {
@@ -354,6 +293,13 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .HasForeignKey(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Orders_User");
+        });
+
+        modelBuilder.Entity<TourPhoto>(entity =>
+        {
+            entity.Property(e => e.MediaType)
+                .HasConversion<string>()
+                .HasMaxLength(10);
         });
 
         modelBuilder.Entity<OrderItem>(entity =>

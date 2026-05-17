@@ -18,37 +18,46 @@ namespace AbhaTop.API.Controllers
         private readonly IFestivalRepository _repository;
         private readonly IMapper _mapper;
         private readonly ApplicationDbContext _context;
-        private readonly IFileUploadService _fileUploadService;
+        private readonly IEntityPhotoRepository _photoRepo;
+        private readonly IFileUploadService _fileUpload;
 
-        public FestivalsController(IFestivalRepository repository, IMapper mapper, ApplicationDbContext context, IFileUploadService fileUploadService)
+        public FestivalsController(
+            IFestivalRepository repository, 
+            IMapper mapper, 
+            ApplicationDbContext context,
+            IEntityPhotoRepository photoRepo,
+            IFileUploadService fileUpload)
         {
             _repository = repository;
             _mapper = mapper;
             _context = context;
-            _fileUploadService = fileUploadService;
+            _photoRepo = photoRepo;
+            _fileUpload = fileUpload;
         }
 
         [HttpGet]
         [AllowAnonymous]
         public async Task<IActionResult> GetAll([FromQuery] FestivalQueryParameters parameters)
         {
-            var (festivals, totalCount) = await _repository.GetAllWithPhotosAsync(parameters);
-            var mappedData = _mapper.Map<IEnumerable<FestivalResponseDto>>(festivals);
-
-            return Ok(new PagedResult<FestivalResponseDto>
+            var festivals = await _repository.GetAllAsync(parameters);
+            var festivalDtos = _mapper.Map<IEnumerable<FestivalResponseDto>>(festivals.Data);
+            var result = new PagedResult<FestivalResponseDto>
             {
-                Data = mappedData,
-                TotalCount = totalCount,
+                Data = festivalDtos,
+                TotalCount = festivals.TotalCount,
                 PageNumber = parameters.PageNumber,
                 PageSize = parameters.PageSize
-            });
+            };
+
+
+            return Ok(result);
         }
 
         [HttpGet("{id}")]
         [AllowAnonymous]
         public async Task<IActionResult> GetById(int id)
         {
-            var festival = await _repository.GetByIdWithPhotosAsync(id);
+            var festival = await _repository.GetByIdAsync(id);
             if (festival == null)
                 return NotFound($"Festival with ID {id} not found.");
 
@@ -66,12 +75,12 @@ namespace AbhaTop.API.Controllers
                 if (contentType.Contains("video"))
                 {
                     // رفعه كفيديو على Cloudinary
-                    festival.Image = await _fileUploadService.UploadVideoAsync(dto.File);
+                    festival.Image = await _fileUpload.UploadVideoAsync(dto.File);
                 }
                 else
                 {
                     // رفعه كصورة على السيرفر المحلي
-                    festival.Image = await _fileUploadService.UploadImageAsync(dto.File);
+                    festival.Image = await _fileUpload.UploadImageAsync(dto.File);
                 }
             }
             await _repository.AddAsync(festival);
@@ -96,11 +105,11 @@ namespace AbhaTop.API.Controllers
                 var contentType = dto.File.ContentType.ToLower();
                 if (contentType.Contains("video"))
                 {
-                    festival.Image = await _fileUploadService.UploadVideoAsync(dto.File);
+                    festival.Image = await _fileUpload.UploadVideoAsync(dto.File);
                 }
                 else
                 {
-                    festival.Image = await _fileUploadService.UploadImageAsync(dto.File);
+                    festival.Image = await  _fileUpload.UploadImageAsync(dto.File);
                 }
             }
 
@@ -149,6 +158,78 @@ namespace AbhaTop.API.Controllers
             _repository.Update(festival);
 
             return Ok(new { Message = "Festival restored successfully." });
+        }
+
+
+        // -------------Photos APIs-----------------
+
+        [HttpGet("{festivalId:int}/photos")]
+        public async Task<IActionResult> GetPhotos(int festivalId)
+        {
+            var photos = await _photoRepo.GetByEntityAsync(festivalId, EntityType.Festival);
+            return Ok(_mapper.Map<IEnumerable<PhotoResponseDto>>(photos));
+        }
+
+        [HttpPost("{festivalId:int}/media")]
+        [RequestSizeLimit(100 * 1024 * 1024)] // 100MB عشان الفيديو
+        //[Authorize (Roles ="Admin, Employee")]
+        public async Task<IActionResult> UploadMedia(int festivalId, [FromForm] PhotoUploadDto dto)
+        {
+            string url;
+            MediaType mediaType;
+
+            // بنعرف النوع من الـ ContentType
+            if (dto.File.ContentType.StartsWith("video/"))
+            {
+                url = await _fileUpload.UploadVideoAsync(dto.File); // Cloudinary
+                mediaType = MediaType.Video;
+            }
+            else if (dto.File.ContentType.StartsWith("image/"))
+            {
+                url = await _fileUpload.UploadImageAsync(dto.File); // wwwroot
+                mediaType = MediaType.Image;
+            }
+            else
+            {
+                return BadRequest("Invalid file type. Only images and videos are allowed.");
+            }
+
+            var media = new EntitiesPhoto
+            {
+                EntityId = festivalId,
+                EntityType = EntityType.Festival,
+                Title = dto.Title,
+                Photo = url,
+                Description = dto.Description,
+                MediaType = mediaType,
+                IsDeleted = false
+            };
+
+            await _photoRepo.AddAsync(media);
+
+            return CreatedAtAction(nameof(GetPhotos),
+                new { festivalId },
+                _mapper.Map<PhotoResponseDto>(media));
+        }
+
+
+        [HttpDelete("{festivalId:int}/media/{mediaId:int}")]
+        //[Authorize(Roles = "Admin,Employee")]
+        public async Task<IActionResult> DeleteMedia(int festivalId, int mediaId)
+        {
+            var media = await _photoRepo.GetByIdAsync(mediaId);
+            if (media == null || media.EntityId != festivalId
+                              || media.EntityType != EntityType.Festival)
+                return NotFound("Media not found.");
+
+            // بنشيل من الـ storage الصح
+            if (media.MediaType == MediaType.Video)
+                await _fileUpload.DeleteVideoAsync(media.Photo);
+            else
+                await _fileUpload.DeleteImageAsync(media.Photo);
+
+            _photoRepo.Delete(media);
+            return NoContent();
         }
     }
 }

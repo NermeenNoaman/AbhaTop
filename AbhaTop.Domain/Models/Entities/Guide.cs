@@ -17,7 +17,7 @@ public partial class Guide
 
     public bool IsApproved { get; set; }
 
-    public string? IDnumber { get; set; } = null!;
+    public string IDnumber { get; set; } = null!;
 
     public string? LanguagesAr { get; set; } = null!;
 
@@ -45,7 +45,7 @@ public partial class Guide
 
     public string? TourismlicensePDF { get; set; } = null!;
 
-
+    
 
     public virtual ICollection<Destination> Destinations { get; set; } = new List<Destination>();
 

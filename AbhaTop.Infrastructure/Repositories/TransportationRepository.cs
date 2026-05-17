@@ -14,63 +14,54 @@ namespace AbhaTop.Infrastructure.Repositories
     public class TransportationRepository : GenericRepository<Transportation>, ITransportationRepository
     {
         public readonly ApplicationDbContext _context;
-        public TransportationRepository(ApplicationDbContext context) : base(context)
-        {
+        public TransportationRepository(ApplicationDbContext context) : base(context) { 
             _context = context;
         }
-
-        public async Task<(IEnumerable<Transportation> Data, int TotalCount)> GetAllAsync(TransportationQueryParameters parameters)
+        public async Task<PagedResult<Transportation>> GetAllAsync(TransportationQueryParameters parameters)
         {
             var query = _context.Transportations
-            .Where(t => !t.IsDeleted)
-            .AsQueryable();
+                .Where(t => !t.IsDeleted)
+                .AsQueryable();
 
-            // ── Search ──────────────────────────────────
-            if (!string.IsNullOrEmpty(parameters.SearchTerm))
-                query = query.Where(t => parameters.Lang == "en"
-                    ? t.TitleEn.Contains(parameters.SearchTerm)
-                    : t.TitleAr.Contains(parameters.SearchTerm));
-
-            // ── Vehicle Type Filter ─────────────────────
-            if (!string.IsNullOrEmpty(parameters.VehicleType))
-                query = query.Where(t => parameters.Lang == "en"
-                    ?t.VehcleTypeEn!.Contains(parameters.VehicleType) 
-                    :t.VehcleTypeAr!.Contains(parameters.VehicleType));
-
-            // ── IsWithDriver Filter ─────────────────────
-            if (parameters.IsWithDriver.HasValue)
-                query = query.Where(t => t.IsWithDriver == parameters.IsWithDriver);
-
-            // ── IsAvailable Filter ──────────────────────
-            if (parameters.IsAvailable.HasValue)
-                query = query.Where(t => t.IsAvailable == parameters.IsAvailable);
-
-            // ── Capacity Filter ─────────────────────────
-            if (parameters.MinCapacity.HasValue)
-                query = query.Where(t => t.Capacity >= parameters.MinCapacity);
-
-            // ── Sorting ─────────────────────────────────
-            query = parameters.SortBy?.ToLower() switch
+            // Search
+            if (!string.IsNullOrWhiteSpace(parameters.SearchTerm))
             {
-                "capacity_asc" => query.OrderBy(t => t.Capacity),
-                "capacity_desc" => query.OrderByDescending(t => t.Capacity),
-                "title_asc" => parameters.Lang == "en"
-                    ? query.OrderBy(t => t.TitleEn)
-                    : query.OrderBy(t => t.TitleAr),
-                "title_desc" => parameters.Lang == "en"
-                    ? query.OrderByDescending(t => t.TitleEn)
-                    : query.OrderByDescending(t => t.TitleAr),
-                _ => query.OrderBy(t => t.TitleEn)
-            };
+                var term = parameters.SearchTerm.ToLower();
+                query = query.Where(t =>
+                    t.TitleEn.ToLower().Contains(term) ||
+                    t.TitleAr.ToLower().Contains(term));
+            }
 
+            // Vehicle Type Filter
+            if (!string.IsNullOrWhiteSpace(parameters.VehicleType))
+                query = query.Where(t => t.VehcleTypeEn == parameters.VehicleType || t.VehcleTypeAr == parameters.VehicleType);
+
+            // Capacity Filter
+            if (parameters.Capacity.HasValue)
+                query = query.Where(t => t.Capacity >= parameters.Capacity.Value);
+
+            // Driver Filter
+            if (parameters.IsWithDriver.HasValue)
+                query = query.Where(t => t.IsWithDriver == parameters.IsWithDriver.Value);
+
+            // Availability Filter
+            if (parameters.IsAvailable.HasValue)
+                query = query.Where(t => t.IsAvailable == parameters.IsAvailable.Value);
+
+            // Pagination
             var totalCount = await query.CountAsync();
-
             var data = await query
                 .Skip((parameters.PageNumber - 1) * parameters.PageSize)
                 .Take(parameters.PageSize)
                 .ToListAsync();
 
-            return (data, totalCount);
+            return new PagedResult<Transportation>
+            {
+                Data = data,
+                TotalCount = totalCount,
+                PageNumber = parameters.PageNumber,
+                PageSize = parameters.PageSize
+            };
         }
     }
 }

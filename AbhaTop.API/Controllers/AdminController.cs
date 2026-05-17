@@ -47,30 +47,50 @@ public class AdminController : ControllerBase
     [HttpGet("pending-guides")]
     public async Task<IActionResult> GetPendingUsers()
     {
-        // جلب كل المرشدين اللي دفعوا بس لسه الإدارة ما وافقتش عليهم (IsApproved = false)
-        var pendingGuides = await _context.Guides
-            .Include(g => g.User)
-            .Where(g => g.StartSubscription != null && g.IsApproved == false)
-            .ToListAsync();
+        // 1. جلب كل المستخدمين اللي في رول Pending
+        var pendingUsers = await _userManager.GetUsersInRoleAsync("Pending");
 
-        var result = pendingGuides.Select(guideData => new
+        var result = new List<object>();
+
+        foreach (var user in pendingUsers)
         {
-            userId = guideData.UserId,
-            fullName = guideData.User.FullName,
-            phoneNumber = guideData.User.PhoneNumber,
-            guideId = guideData.GuideId,
-            nameAr = guideData.NameAr,
-            bioAr = guideData.BioAr,
-            profilePhoto = guideData.ProfilePhoto,
-            tourismLicense = guideData.Tourismlicense,
-            idnumber = guideData.IDnumber,
-            tourismLicensePDF = guideData.TourismlicensePDF,
-            languages = guideData.LanguagesAr,
-            coverageArea = guideData.CoverageAreaAr,
-            specializations = guideData.SpecializationsAr,
-            startSubscription = guideData.StartSubscription,
-            subscriptionExpiry = guideData.SubscriptionExpiry
-        });
+            // 2. البحث عن بيانات المرشد وشرط إن تاريخ انتهاء الاشتراك يكون موجود (يعني دفع)
+            var guideData = await _context.Guides
+                .FirstOrDefaultAsync(g => g.UserId == user.Id && g.SubscriptionExpiry != null);
+
+            // 3. لو لقينا بيانات ودفع (guideData مش بـ null)، نضيفه للأدمن
+            if (guideData != null)
+            {
+                result.Add(new
+                {
+                    // بيانات الحساب الأساسية
+                    userId = user.Id,
+                    fullName = user.FullName,
+                    phoneNumber = user.PhoneNumber,
+
+                    // بيانات الملف المهني (بالعربي للمراجعة الإدارية)
+                    guideId = guideData.GuideId,
+                    nameAr = guideData.NameAr,
+                    bioAr = guideData.BioAr,
+                    profilePhoto = guideData.ProfilePhoto,
+
+                    // البيانات القانونية والوثائق
+                    tourismLicense = guideData.Tourismlicense,
+                    idPhoto = guideData.IDnumber, // صورة البطاقة ضرورية للأدمن
+
+                    // الخبرات واللغات (بالعربي)
+                    languages = guideData.LanguagesAr,
+                    coverageArea = guideData.CoverageAreaAr,
+                    specializations = guideData.SpecializationsAr,
+
+                    // البيانات المالية والاشتراك
+                    startSubscription = guideData.StartSubscription,
+                    subscriptionExpiry = guideData.SubscriptionExpiry,
+
+                    message = "هذا المرشد أتم الدفع وبانتظار المراجعة النهائية لتفعيل حسابه."
+                });
+            }
+        }
 
         return Ok(result);
     }

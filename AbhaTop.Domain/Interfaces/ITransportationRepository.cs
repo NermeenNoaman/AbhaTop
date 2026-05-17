@@ -12,9 +12,7 @@ namespace AbhaTop.Domain.Interfaces
 {
     public interface ITransportationRepository: IGenericRepository<Transportation>
     {
-        Task<(IEnumerable<Transportation> Data, int TotalCount)> GetAllAsync(
-        TransportationQueryParameters parameters);
-
+        Task<PagedResult<Transportation>> GetAllAsync(TransportationQueryParameters parameters);
 
     }
 }

@@ -26,12 +26,12 @@ public partial class Destination
 
     public string LocationEn { get; set; } = null!;
 
+    public int? DurationInDays { get; set; }
+
     public int GuideId { get; set; }
 
     [ForeignKey("GuideId")]
     public virtual Guide Guide { get; set; } = null!;
 
-    public virtual ICollection<BookingDetail> BookingDetails { get; set; } = new List<BookingDetail>();
-
-    public virtual ICollection<EntitiesPhoto> EntitiesPhotos { get; set; } = new List<EntitiesPhoto>();
+    
 }

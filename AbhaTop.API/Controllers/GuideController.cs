@@ -1,6 +1,10 @@
 ﻿using AbhaTop.Application.DTOs;
+using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models.Entities;
+using AbhaTop.Domain.QueryParameters;
 using AbhaTop.Infrastructure.Data;
+using AbhaTop.Infrastructure.Repositories;
+using AutoMapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -15,12 +19,24 @@ namespace AbhaTop.API.Controllers
     public class GuideController : ControllerBase
     {
         private readonly ApplicationDbContext _context;
-        private readonly IFileUploadService _fileUploadService;
+        private readonly IGuideRepository _guideRepository;
+        private readonly ITourPhotoRepository _tourPhotoRepo;
+        private readonly IFileUploadService _fileUpload;
+        private readonly IMapper _mapper;
 
-        public GuideController(ApplicationDbContext context, IFileUploadService fileUploadService)
+
+        public GuideController(
+            ApplicationDbContext context , 
+            IGuideRepository guideRepository ,
+            ITourPhotoRepository tourPhotoRepo,
+            IFileUploadService fileUpload ,
+            IMapper mapper )
         {
             _context = context;
-            _fileUploadService = fileUploadService;
+            _guideRepository = guideRepository;
+            _tourPhotoRepo= tourPhotoRepo;
+            _fileUpload = fileUpload;
+            _mapper = mapper;
         }
 
         // 1. فحص حالة المستخدم (للتوجيه في الفرونت إند)
@@ -82,10 +98,10 @@ namespace AbhaTop.API.Controllers
             if (!string.IsNullOrEmpty(dto.IDnumber)) guide.IDnumber = dto.IDnumber;
 
             if (dto.ProfilePhoto != null)
-                guide.ProfilePhoto = await _fileUploadService.UploadImageAsync(dto.ProfilePhoto);
+                guide.ProfilePhoto = await _fileUpload.UploadImageAsync(dto.ProfilePhoto);
 
             if (dto.TourismlicensePDF != null)
-                guide.TourismlicensePDF = await _fileUploadService.UploadImageAsync(dto.TourismlicensePDF);
+                guide.TourismlicensePDF = await _fileUpload.UploadImageAsync(dto.TourismlicensePDF);
 
             guide.LanguagesAr = dto.LanguagesAr != null ? string.Join(", ", dto.LanguagesAr) : guide.LanguagesAr;
             guide.LanguagesEn = dto.LanguagesEn != null ? string.Join(", ", dto.LanguagesEn) : guide.LanguagesEn;
@@ -171,19 +187,22 @@ namespace AbhaTop.API.Controllers
                     guide.GuideId,
                     guide.UserId,
                     guide.NameAr,
+                    guide.NameEn,
                     guide.BioAr,
+                    guide.BioEn,
                     guide.IDnumber,
-                    guide.TourismlicensePDF,
-                    guide.ProfilePhoto,
+                    guide.Tourismlicense,
                     guide.LanguagesAr,
+                    guide.LanguagesEn,
                     guide.CoverageAreaAr,
+                    guide.CoverageAreaEn,
                     guide.SpecializationsAr,
+                    guide.SpecializationsEn,
                     UserPhone = guide.User.PhoneNumber,
                     guide.StartSubscription,
                     guide.SubscriptionExpiry,
                     guide.IsApproved,
-                    guide.IsDeleted,
-                    guide.Status
+                    guide.IsDeleted
                 });
             }
 
@@ -246,23 +265,27 @@ namespace AbhaTop.API.Controllers
 
         // 6. فلتر المرشدين (استبعاد المحذوفين)
         [HttpGet("filter-guides")]
-        public async Task<IActionResult> FilterGuides([FromQuery] string? language, [FromQuery] string? specialization, [FromQuery] bool? onlyAvailable)
+        public async Task<IActionResult> FilterGuides([FromQuery] GuideQueryParameters parameters)
         {
-            var query = _context.Guides.Where(g => g.IsApproved == true && g.IsDeleted == false).AsQueryable();
+            var result = await _guideRepository.GetAllAsync(parameters);
 
-            if (onlyAvailable == true) query = query.Where(g => g.Status == true);
-            if (!string.IsNullOrEmpty(language)) query = query.Where(g => g.LanguagesAr.Contains(language) || g.LanguagesEn.Contains(language));
-            if (!string.IsNullOrEmpty(specialization)) query = query.Where(g => g.SpecializationsAr.Contains(specialization) || g.SpecializationsEn.Contains(specialization));
+            var data = result.Data.Select(g => new Guide
+            {
+                GuideId = g.GuideId,
+                NameAr = g.NameAr,
+                NameEn = g.NameEn,
+                ProfilePhoto = g.ProfilePhoto,
+                Status = g.Status
+            });
 
-            var result = await query.Select(g => new {
-                g.GuideId,
-                g.NameAr,
-                g.NameEn,
-                g.ProfilePhoto,
-                g.Status
-            }).ToListAsync();
-
-            return Ok(result);
+            return Ok(new
+            {
+                TotalCount = result.TotalCount,
+                TotalPages = (int)Math.Ceiling(result.TotalCount / (double)result.PageSize),
+                PageNumber = result.PageNumber,
+                PageSize = result.PageSize,
+                Data = data
+            });
         }
 
         // 7. جلب كل المرشدين (استبعاد المحذوفين)
@@ -323,7 +346,7 @@ namespace AbhaTop.API.Controllers
             // تحديث صورة البروفايل فقط إذا تم رفع صورة جديدة
             if (newProfilePhoto != null)
             {
-                guide.ProfilePhoto = await _fileUploadService.UploadImageAsync(newProfilePhoto);
+                guide.ProfilePhoto = await _fileUpload.UploadImageAsync(newProfilePhoto);
             }
 
             // تحديث باقي الحقول (Languages, Specializations, etc.) بنفس الطريقة السابقة
@@ -363,6 +386,73 @@ namespace AbhaTop.API.Controllers
                 .ToListAsync();
 
             return Ok(reviews);
+        }
+
+
+        // -------------Media APIs-----------------
+        [HttpGet("{guideId:int}/media")]
+        public async Task<IActionResult> GetMedia(int guideId)
+        {
+            var media = await _tourPhotoRepo.GetByGuideAsync(guideId);
+            return Ok(_mapper.Map<IEnumerable<TourPhotoResponseDto>>(media));
+        }
+
+        [HttpPost("{guideId:int}/media")]
+        //[Authorize(Roles = "Admin,Employee")]
+        [RequestSizeLimit(100 * 1024 * 1024)] // 100MB عشان الفيديو
+        public async Task<IActionResult> UploadMedia(int guideId, [FromForm] TourPhotoUploadDto dto)
+        {
+            string url;
+            MediaType mediaType;
+
+            if (dto.File.ContentType.StartsWith("video/"))
+            {
+                url = await _fileUpload.UploadVideoAsync(dto.File); // Cloudinary
+                mediaType = MediaType.Video;
+            }
+            else if (dto.File.ContentType.StartsWith("image/"))
+            {
+                url = await _fileUpload.UploadImageAsync(dto.File); // wwwroot
+                mediaType = MediaType.Image;
+            }
+            else
+            {
+                return BadRequest("Invalid file type. Only images and videos are allowed.");
+            }
+
+            var media = new TourPhoto
+            {
+                GuideId = guideId,
+                Photo = url,
+                Title = dto.Title,
+                Description = dto.Description,
+                MediaType = mediaType,
+                IsDeleted = false
+            };
+
+            await _tourPhotoRepo.AddAsync(media);
+
+            return CreatedAtAction(nameof(GetMedia),
+                new { guideId },
+                _mapper.Map<TourPhotoResponseDto>(media));
+        }
+
+        [HttpDelete("{guideId:int}/media/{mediaId:int}")]
+        //[Authorize(Roles = "Admin,Employee")]
+        public async Task<IActionResult> DeleteMedia(int guideId, int mediaId)
+        {
+            var media = await _tourPhotoRepo.GetByIdAsync(mediaId);
+            if (media == null || media.GuideId != guideId)
+                return NotFound("Media not found.");
+
+            // بنشيل من الـ storage الصح
+            if (media.MediaType == MediaType.Video)
+                await _fileUpload.DeleteVideoAsync(media.Photo);
+            else
+                await _fileUpload.DeleteImageAsync(media.Photo);
+
+            _tourPhotoRepo.Delete(media);
+            return NoContent();
         }
     }
 }

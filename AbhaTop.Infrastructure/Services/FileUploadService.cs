@@ -62,5 +62,40 @@ namespace AbhaTop.Infrastructure.Services
 
             return uploadResult.SecureUrl.ToString(); // بنرجع اللينك المباشر للفيديو
         }
+
+        // ✅ مسح صورة من wwwroot
+        public Task DeleteImageAsync(string filePath)
+        {
+            if (string.IsNullOrEmpty(filePath)) return Task.CompletedTask;
+
+            var fullPath = Path.Combine(_environment.WebRootPath, filePath.TrimStart('/'));
+            if (File.Exists(fullPath))
+                File.Delete(fullPath);
+
+            return Task.CompletedTask;
+        }
+
+        // ✅ مسح فيديو من Cloudinary
+        public async Task DeleteVideoAsync(string cloudinaryUrl)
+        {
+            if (string.IsNullOrEmpty(cloudinaryUrl)) return;
+
+            // بنستخرج الـ PublicId من الـ URL
+            // مثال: https://res.cloudinary.com/cloud/video/upload/AbhaTop_Videos/abc123
+            // PublicId = AbhaTop_Videos/abc123
+            var uri = new Uri(cloudinaryUrl);
+            var segments = uri.Segments;
+            var uploadIndex = Array.IndexOf(segments, "upload/");
+            var publicId = string.Join("", segments.Skip(uploadIndex + 1))
+                                 .TrimEnd('/')
+                                 .Replace(Path.GetExtension(cloudinaryUrl), "");
+
+            var deleteParams = new DeletionParams(publicId)
+            {
+                ResourceType = ResourceType.Video
+            };
+
+            await _cloudinary.DestroyAsync(deleteParams);
+        }
     }
 }

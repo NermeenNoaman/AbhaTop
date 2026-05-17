@@ -7,5 +7,7 @@ namespace AbhaTop.Domain.Interfaces
     {
         Task<string> UploadImageAsync(IFormFile file);
         Task<string> UploadVideoAsync(IFormFile file);
+        Task DeleteImageAsync(string filePath);      // ✅ جديدة
+        Task DeleteVideoAsync(string cloudinaryUrl); // ✅ جديدة
     }
 }

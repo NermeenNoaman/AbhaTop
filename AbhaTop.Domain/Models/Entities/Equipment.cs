@@ -31,7 +31,6 @@ public partial class Equipment
 
     public string? UsingTypeAr { get; set; }
 
-    public virtual ICollection<BookingDetail> BookingDetails { get; set; } = new List<BookingDetail>();
 
-    public virtual ICollection<EntitiesPhoto> EntitiesPhotos { get; set; } = new List<EntitiesPhoto>();
+    
 }
