@@ -35,8 +35,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
     public virtual DbSet<Destination> Destinations { get; set; }
     public virtual DbSet<EntitiesPhoto> EntitiesPhotos { get; set; }
     public virtual DbSet<Equipment> Equipments { get; set; }
-
-
+    public virtual DbSet<WithdrawalRequest> WithdrawalRequests { get; set; }
     public virtual DbSet<Festival> Festivals { get; set; }
     public virtual DbSet<Guide> Guides { get; set; }
     public virtual DbSet<HeritageStay> HeritageStays { get; set; }

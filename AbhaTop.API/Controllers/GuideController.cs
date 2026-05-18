@@ -393,7 +393,7 @@ namespace AbhaTop.API.Controllers
         [HttpGet("{guideId:int}/media")]
         public async Task<IActionResult> GetMedia(int guideId)
         {
-            var media = await _tourPhotoRepo.GetByGuideAsync(guideId);
+            var media = await _tourPhotoRepo.GetByGuideIdAsync(guideId);
             return Ok(_mapper.Map<IEnumerable<TourPhotoResponseDto>>(media));
         }
 

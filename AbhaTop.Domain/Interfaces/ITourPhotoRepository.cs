@@ -1,14 +1,14 @@
 ﻿using AbhaTop.Domain.Models.Entities;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using AbhaTop.Domain.Models.Entities;
 
 namespace AbhaTop.Domain.Interfaces
 {
-    public interface ITourPhotoRepository : IGenericRepository<TourPhoto>
+    public interface ITourPhotoRepository
     {
-        Task<IEnumerable<TourPhoto>> GetByGuideAsync(int guideId);
+        Task<IEnumerable<TourPhoto>> GetByGuideIdAsync(int guideId);
+        Task<TourPhoto?> GetByIdAsync(int id);
+        Task AddAsync(TourPhoto tourPhoto);
+        void Update(TourPhoto tourPhoto);
+        void Delete(TourPhoto tourPhoto);
     }
 }

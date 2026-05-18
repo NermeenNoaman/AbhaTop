@@ -27,6 +27,9 @@ namespace AbhaTop.Application.Mapping
             CreateMap<Festival, FestivalResponseDto>()
                 .ForMember(fest => fest.PhotoUrls, opt => opt.Ignore());
 
+            CreateMap<TourPhoto, TourMediaResponseDto>()
+    .ForMember(dest => dest.MediaType, opt => opt.MapFrom(src => src.MediaType.ToString()));
+
 
             CreateMap<CreateFestivalDto, Festival>()
                 .ForSourceMember(src => src.File, opt => opt.DoNotValidate())
@@ -61,6 +64,8 @@ namespace AbhaTop.Application.Mapping
             CreateMap<Equipment, EquipmentResponseDto>();
             CreateMap<CreateEquipmentDto, Equipment>();
             CreateMap<UpdateEquipmentDto, Equipment>();
+            CreateMap<TourPhoto, TourPhotoResponseDto>();
+            CreateMap<TourPhoto, TourMediaResponseDto>();
 
             CreateMap<EntitiesPhoto, PhotoResponseDto>()
                 .ForMember(dest => dest.PhotoUrl, opt => opt.MapFrom(src => src.Photo));
