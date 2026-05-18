@@ -40,12 +40,10 @@ namespace AbhaTop.API.Controllers
         {
             var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
-            // جيب الـ Destination
             var destination = await _destinationRepo.GetByIdAsync(dto.DestinationId);
             if (destination == null || destination.IsDeleted)
                 return NotFound("Destination not found.");
 
-            // احسب الـ EndDate
             DateOnly endDate;
             if (destination.DurationInDays.HasValue)
             {
@@ -58,18 +56,15 @@ namespace AbhaTop.API.Controllers
                 endDate = dto.EndDate.Value;
             }
 
-            // تحقق من الـ Availability
             var isAvailable = await _bookingRepo.IsDestinationAvailableAsync(
                 dto.DestinationId, dto.StartDate, endDate);
 
             if (!isAvailable)
                 return Conflict("Destination is already booked for the selected dates.");
 
-            // احسب السعر
-            int days = endDate.DayNumber - dto.StartDate.DayNumber;
-            decimal total = destination.Price * days;
+            // سعر الرحلة الثابت للـ Destination
+            decimal total = destination.Price;
 
-            // عمل الـ Booking
             var booking = new Booking
             {
                 UserId = userId,
@@ -93,7 +88,7 @@ namespace AbhaTop.API.Controllers
                 NoOfAdults = dto.NoOfAdults,
                 NoOfChildren = dto.NoOfChildren,
                 NoOfElderly = dto.NoOfElderly,
-                GuideId = guide?.GuideId,  // ← الـ GuideId الحقيقي
+                GuideId = guide?.GuideId,
                 Guide = guide
             };
 
@@ -132,15 +127,18 @@ namespace AbhaTop.API.Controllers
             if (heritageStay == null || heritageStay.IsDeleted)
                 return NotFound("Heritage Stay not found.");
 
-            // تحقق من الـ Availability
             var isAvailable = await _bookingRepo.IsHeritageStayAvailableAsync(
                 dto.HeritageStayId, dto.StartDate, dto.EndDate);
 
             if (!isAvailable)
                 return Conflict("Heritage Stay is already booked for the selected dates.");
 
-            // احسب السعر
+            // 🚀 الحسبة الدقيقة بالليالي
             int nights = dto.EndDate.DayNumber - dto.StartDate.DayNumber;
+            if (nights <= 0)
+                return BadRequest("EndDate must be at least one day after StartDate.");
+
+            // إجمالي السعر بناءً على الأيام (سعر الليلة × عدد الليالي)
             decimal total = heritageStay.PricePerNight * nights;
 
             var booking = new Booking
@@ -149,7 +147,7 @@ namespace AbhaTop.API.Controllers
                 BookingDate = DateOnly.FromDateTime(DateTime.Today),
                 StartDate = dto.StartDate,
                 EndDate = dto.EndDate,
-                TotalAmount = total,
+                TotalAmount = total, // حفظ الإجمالي في جدول الحجز الأساسي
                 PaymentMethod = dto.PaymentMethod,
                 Notes = dto.Notes,
                 Status = "Pending"
@@ -159,7 +157,10 @@ namespace AbhaTop.API.Controllers
             {
                 EntityId = dto.HeritageStayId,
                 EntityType = BookingEntityType.HeritageStay,
-                PriceAtBooking = heritageStay.PricePerNight,
+                // 🚀 التصليح الحاسم هنا:
+                // بنسجل الـ total (الإجمالي الكلي المحسوب لليالي) جوه الـ PriceAtBooking 
+                // عشان لما الـ PaymentController يعمل Sum يلقط الرقم الكبير الصح وتفتح فاتورة Moyasar مظبوطة!
+                PriceAtBooking = total,
                 NoOfAdults = dto.NoOfAdults,
                 NoOfChildren = dto.NoOfChildren,
                 NoOfElderly = dto.NoOfElderly
@@ -177,8 +178,8 @@ namespace AbhaTop.API.Controllers
                     EntityTitleEn = heritageStay.TitleEn,
                     StartDate = dto.StartDate,
                     EndDate = dto.EndDate,
-                    TotalAmount = total,
-                    Status = BookingStatuses.Pending,
+                    TotalAmount = total, // هيرجع في الـ API منور بالإجمالي الصح المعتمد على الأيام
+                    Status = "Pending",
                     BookingDate = booking.BookingDate,
                     NoOfAdults = dto.NoOfAdults,
                     NoOfChildren = dto.NoOfChildren,
@@ -487,6 +488,63 @@ namespace AbhaTop.API.Controllers
                 parameters.PageSize
             });
         }
+
+        //─── Get All Bookings (TourGuide) ─────────────────────────────────────
+
+        [HttpGet("my-guide-bookings")]
+        [Authorize(Roles = "TourGuide")]
+        public async Task<IActionResult> GetGuideBookings([FromQuery] BaseQueryParameters parameters)
+        {
+            var guideUserId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+            var guide = await _context.Guides
+                .FirstOrDefaultAsync(g => g.UserId == guideUserId);
+
+            if (guide == null)
+                return NotFound("Guide profile not found.");
+
+            var queryParams = new BookingQueryParameters
+            {
+                GuideId = guide.GuideId,
+                PageNumber = parameters.PageNumber,
+                PageSize = parameters.PageSize
+            };
+
+            var result = await _bookingRepo.GetAllWithDetailsAsync(queryParams);
+
+            var mapped = result.Data.Select(b => new BookingAdminDTO
+            {
+                BookingNumber = b.BookingNumber,
+                UserId = b.UserId,
+                UserName = b.User?.FullName ?? "",
+                TotalAmount = b.TotalAmount,
+                BookingDate = b.BookingDate,
+                StartDate = b.StartDate,
+                EndDate = b.EndDate,
+                PaymentMethod = b.PaymentMethod,
+                Notes = b.Notes,
+                Status = b.Status,
+                DateCancelled = b.DateCanselled,
+                BookingDetails = b.BookingDetails.Select(d => new BookingDetailDTO
+                {
+                    EntityId = d.EntityId,
+                    EntityType = d.EntityType.ToString(),
+                    PriceAtBooking = d.PriceAtBooking,
+                    NoOfAdults = d.NoOfAdults,
+                    NoOfChildren = d.NoOfChildren,
+                    NoOfElderly = d.NoOfElderly
+                }).ToList()
+            });
+
+            return Ok(new
+            {
+                data = mapped,
+                result.TotalCount,
+                result.PageNumber,
+                result.PageSize
+            });
+        }
+
         // ─── Update Status (Admin/Employee) ────────────────────────────────────────
 
         [HttpPatch("{id}/confirm")]
@@ -510,7 +568,6 @@ namespace AbhaTop.API.Controllers
 
             var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
-            // ✅ سجل في BookingStatuses
             var statusLog = new BookingStatus
             {
                 UserId = userId,
@@ -574,7 +631,10 @@ namespace AbhaTop.API.Controllers
         {
             var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
-            var booking = await _bookingRepo.GetBookingWithDetailsAsync(id);
+            var booking = await _context.Bookings
+                .Include(b => b.BookingDetails)
+                .FirstOrDefaultAsync(b => b.BookingNumber == id);
+
             if (booking == null)
                 return NotFound("Booking not found.");
 

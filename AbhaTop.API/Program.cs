@@ -11,6 +11,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using Microsoft.Extensions.FileProviders;
+using System.IO;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -25,7 +27,7 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
             maxRetryCount: 5,
             maxRetryDelay: TimeSpan.FromSeconds(30),
             errorNumbersToAdd: null);
-    }).EnableSensitiveDataLogging()  // ? ??? ??????? ???
+    }).EnableSensitiveDataLogging()
            .LogTo(Console.WriteLine, Microsoft.Extensions.Logging.LogLevel.Information)
 );
 
@@ -45,7 +47,6 @@ builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
 builder.Services.AddScoped<TokenService>();
 var jwtSettings = builder.Configuration.GetSection("JwtSettings");
 var key = Encoding.UTF8.GetBytes(jwtSettings["Key"]!);
-
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -79,15 +80,12 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
-
-
 // 4. Register Services & Repositories
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
     });
-
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddHostedService<OrderExpirationService>();
@@ -108,18 +106,19 @@ builder.Services.Configure<CloudinarySettings>(builder.Configuration.GetSection(
 builder.Services.AddScoped<IFileUploadService, FileUploadService>();
 builder.Services.AddScoped<ITourPhotoRepository, TourPhotoRepository>();
 builder.Services.AddScoped<IBookingRepository, BookingRepository>();
+builder.Services.AddHostedService<WalletReleaseWorker>();
 
 // 5. SignalR & CORS Configuration
 builder.Services.AddSignalR();
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowReactApp", // Fixed policy name to match usage
+    options.AddPolicy("AllowReactApp",
         policy =>
         {
-            policy.WithOrigins("http://localhost:5173", "http://localhost:5174") // Allow React dev ports
+            policy.WithOrigins("http://localhost:5173", "http://localhost:5174")
                    .AllowAnyMethod()
                    .AllowAnyHeader()
-                   .AllowCredentials(); // Required for SignalR/Chat
+                   .AllowCredentials();
         });
 });
 builder.Services.AddSwaggerGen(c =>
@@ -162,12 +161,29 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-app.UseStaticFiles();
+
+// 🚀 التعديل الصحيح والنهائي لقراءة الملفات من داخل wwwroot/uploads:
+app.UseStaticFiles(); // لتشغيل الملفات الافتراضية للـ wwwroot
+
+// تحديد المسار الفعلي لـ wwwroot/uploads بدقة عالية
+var wwwrootPath = app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+var uploadsPath = Path.Combine(wwwrootPath, "uploads");
+
+// التأكد من أن الفولدر متكريت فعلياً لتجنب الـ PhysicalFileProvider Exception
+if (!Directory.Exists(uploadsPath))
+{
+    Directory.CreateDirectory(uploadsPath);
+}
+
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(uploadsPath),
+    RequestPath = "/uploads"
+});
 
 // CORS MUST be called before Authentication and Authorization
 app.UseRouting();
 app.UseCors("AllowReactApp");
-
 app.UseAuthentication();
 app.UseAuthorization();
 

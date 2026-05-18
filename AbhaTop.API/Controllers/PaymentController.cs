@@ -1,6 +1,6 @@
 ﻿using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Infrastructure.Data;
-using AbhaTop.Infrastructure.Services; // 👈 تأكدي إن مسار الـ EmailService مضاف هنا
+using AbhaTop.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -17,13 +17,13 @@ namespace AbhaTop.API.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly string _moyasarSecretKey;
-        private readonly IEmailService _emailService; // 👈 1. حقن خدمة الإيميل
+        private readonly IEmailService _emailService;
 
         public PaymentController(ApplicationDbContext context, IConfiguration configuration, IEmailService emailService)
         {
             _context = context;
             _moyasarSecretKey = configuration["Moyasar:SecretKey"];
-            _emailService = emailService; // 👈 2. تعيين خدمة الإيميل
+            _emailService = emailService;
         }
 
         // Phase 1: Initiate Payment
@@ -91,7 +91,7 @@ namespace AbhaTop.API.Controllers
             return Ok(result);
         }
 
-        // Phase 2: Verify Payment Status
+        // Phase 2: Verify Payment Status & Send Tailored Confirmation Emails
         [HttpGet("verify/{paymentId}")]
         public async Task<IActionResult> VerifyPayment(string paymentId)
         {
@@ -125,37 +125,142 @@ namespace AbhaTop.API.Controllers
                     using var dbTransaction = await _context.Database.BeginTransactionAsync();
                     try
                     {
+                        var currentUser = await _context.Users.FindAsync(userId);
+                        if (currentUser == null) return BadRequest("User not found.");
+
                         if (type == "GuideSubscription")
                         {
                             var guide = await _context.Guides.FirstOrDefaultAsync(g => g.GuideId == referenceId);
                             if (guide != null)
                             {
-                                // 💡 ملحوظة: الحساب بيفضل قيد الانتظار (Status لا تتغير لـ true هنا) لحين قبول الأدمن مانيوال
                                 guide.StartSubscription = DateOnly.FromDateTime(DateTime.Now);
                                 guide.SubscriptionExpiry = DateOnly.FromDateTime(DateTime.Now.AddYears(1));
-
                                 _context.Guides.Update(guide);
                             }
                             else
                             {
-                                return BadRequest($"Guide with ID {referenceId} not found in database.");
+                                return BadRequest($"Guide with ID {referenceId} not found.");
                             }
                         }
                         else if (type == "Booking")
                         {
-                            var booking = await _context.Bookings.FirstOrDefaultAsync(b => b.BookingNumber == referenceId);
-                            if (booking != null)
+                            var booking = await _context.Bookings
+                                .Include(b => b.BookingDetails)
+                                .FirstOrDefaultAsync(b => b.BookingNumber == referenceId);
+
+                            if (booking == null) return NotFound("Booking not found");
+
+                            booking.Status = "Completed";
+
+                            _context.Invoices.Add(new Invoice
                             {
-                                booking.Status = "Paid";
-                                _context.Invoices.Add(new Invoice
+                                BookingId = referenceId,
+                                ProcessType = "Booking",
+                                InvoiceType = "Final",
+                                Subtotal = paidAmountFromMoyasar,
+                                VatAmount = 0,
+                                InsuranceAmount = 0
+                            });
+
+                            _context.BookingStatuses.Add(new BookingStatus
+                            {
+                                UserId = userId,
+                                BookingId = referenceId,
+                                OldStatus = "Pending",
+                                NewStatus = "Completed",
+                                DateChange = DateOnly.FromDateTime(DateTime.Now)
+                            });
+
+                            await _context.SaveChangesAsync();
+
+                            // 💡 الفصل الاحترافي والذكي للإيميلات بناءً على نوع الحجز (Destination أم HeritageStay)
+                            if (!string.IsNullOrEmpty(currentUser.Email))
+                            {
+                                var firstDetail = booking.BookingDetails.FirstOrDefault();
+                                string mailSubject = "";
+                                string mailBody = "";
+
+                                if (firstDetail != null && firstDetail.EntityType == BookingEntityType.Destination)
                                 {
-                                    BookingId = referenceId,
-                                    ProcessType = "Booking",
-                                    InvoiceType = "Final",
-                                    Subtotal = paidAmountFromMoyasar,
-                                    VatAmount = 0,
-                                    InsuranceAmount = 0
-                                });
+                                    // 🧳 الحالة الأولى: حجز وجهة سياحية / رحلة مع مرشد
+                                    var destination = await _context.Destinations.Include(d => d.Guide).FirstOrDefaultAsync(d => d.Id == firstDetail.EntityId);
+                                    string destTitle = destination != null ? destination.TitleAr : "رحلتك السياحية";
+                                    string guideName = destination?.Guide != null ? destination.Guide.NameAr : "المرشد المعتمد للمجموعة";
+                                    string location = destination != null ? destination.LocationAr : "أبها";
+
+                                    mailSubject = $"✨ جاهز للمغامرة؟ تم تأكيد حجز رحلتك رقم #{booking.BookingNumber}";
+                                    mailBody = $@"
+                                        <div style='direction: rtl; font-family: Arial, sans-serif; padding: 25px; border: 1px solid #e2e8f0; max-width: 600px; margin: auto; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); background-color: #ffffff;'>
+                                            <div style='text-align: center; margin-bottom: 20px; border-bottom: 3px solid #38bdf8; padding-bottom: 15px;'>
+                                                <h2 style='color: #0284c7; margin: 5px 0;'>ربط الأحزمة وتجهيز الشنط! 🎒✈️</h2>
+                                                <p style='color: #64748b; font-size: 14px; margin: 5px 0;'>تمت عملية الدفع بنجاح ورحلتك القادمة أصبحت مؤكدة</p>
+                                            </div>
+                                            
+                                            <p style='font-size: 16px;'>مرحباً يا <b>{currentUser.FullName}</b>،</p>
+                                            <p style='color: #334155; line-height: 1.6;'>يسعدنا جداً اختيارك لمنصة أبها توب السياحية لتنظيم يومك. لقد قمنا بتأكيد حجز مقعدك في الجولة السياحية المميزة <b>({destTitle})</b>، وإليك تفاصيل انطلاق جمرك المغامرة:</p>
+                                            
+                                            <div style='background: #f0f9ff; padding: 18px; border-radius: 12px; margin: 20px 0; border: 1px solid #bae6fd;'>
+                                                <h3 style='color: #0369a1; margin-top: 0; border-bottom: 1px solid #bae6fd; padding-bottom: 8px; font-size: 16px;'>🗺️ تفاصيل الرحلة البرية والسياحية:</h3>
+                                                <p style='margin: 8px 0;'><b>رقم الحجز المرجعي:</b> #{booking.BookingNumber}</p>
+                                                <p style='margin: 8px 0;'><b>تاريخ انطلاق الجولة:</b> {booking.StartDate.ToString("yyyy-MM-dd")}</p>
+                                                <p style='margin: 8px 0;'><b>تاريخ العودة والانتهاء:</b> {booking.EndDate.ToString("yyyy-MM-dd")}</p>
+                                                <p style='margin: 8px 0;'><b>كابتن وموجه الرحلة:</b> {guideName}</p>
+                                                <p style='margin: 8px 0;'><b>نقطة التجمع والاتطلاق الأساسية:</b> {location}</p>
+                                                <p style='margin: 8px 0;'><b>عدد أفراد المجموعة المحجوز لهم:</b> {firstDetail.NoOfAdults} بالغين، و {firstDetail.NoOfChildren} أطفال</p>
+                                                <hr style='border: none; border-top: 1px solid #bae6fd; margin: 12px 0;' />
+                                                <p style='font-size: 18px; color: #0369a1; margin: 0; font-weight: bold;'>💰 الإجمالي الكلي المدفوع: {booking.TotalAmount} ريال سعودي</p>
+                                            </div>
+
+                                            <div style='background: #f0fdf4; padding: 15px; border-radius: 10px; border: 1px solid #bbf7d0; text-align: center;'>
+                                                <p style='margin: 0; color: #166534; font-weight: bold;'>💡 نصيحة أبها توب: يرجى التواجد في نقطة التجمع قبل الانطلاق بنصف ساعة، والتواصل مع الكابتن عبر الشات لأي استفسارات إضافية.</p>
+                                            </div>
+                                            
+                                            <p style='text-align: center; color: #94a3b8; font-size: 11px; margin-top: 25px;'>رحلة سعيدة نتمناها لك - فريق دعم أبها توب</p>
+                                        </div>";
+                                }
+                                else if (firstDetail != null && firstDetail.EntityType == BookingEntityType.HeritageStay)
+                                {
+                                    // 🏡 الحالة الثانية: حجز نُزل ريفي تراثي
+                                    var heritageStay = await _context.HeritageStays.FirstOrDefaultAsync(h => h.Id == firstDetail.EntityId);
+                                    string stayTitle = heritageStay != null ? heritageStay.TitleAr : "النزل الريفي التراثي";
+                                    string stayLocation = heritageStay != null ? heritageStay.LocationAr : "عسير";
+                                    int maxGuests = heritageStay != null ? heritageStay.MaxGuests : 4;
+
+                                    mailSubject = $"🏡 أهلاً بك في بيتك التراثي الثاني! تم تأكيد إقامتك رقم #{booking.BookingNumber}";
+                                    mailBody = $@"
+                                        <div style='direction: rtl; font-family: Arial, sans-serif; padding: 25px; border: 1px solid #e2e8f0; max-width: 600px; margin: auto; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); background-color: #ffffff;'>
+                                            <div style='text-align: center; margin-bottom: 20px; border-bottom: 3px solid #22c55e; padding-bottom: 15px;'>
+                                                <h2 style='color: #16a34a; margin: 5px 0;'>الاسترخاء والهدوء بانتظارك! 🏡🌿</h2>
+                                                <p style='color: #64748b; font-size: 14px; margin: 5px 0;'>تم تأكيد عملية الدفع وتأمين حجز النُزل بالكامل لكم</p>
+                                            </div>
+                                            
+                                            <p style='font-size: 16px;'>مرحباً يا <b>{currentUser.FullName}</b>،</p>
+                                            <p style='color: #334155; line-height: 1.6;'>نشكرك على إتمام الدفع الإلكتروني. يسعدنا تأكيد إقامتك الاسترخائية الساحرة في قلب الطبيعة التراثية لنُزل <b>({stayTitle})</b>. جهزنا لكم الأجواء لتستمتعوا بعبق الماضي الجميل:</p>
+                                            
+                                            <div style='background: #f0fdf4; padding: 18px; border-radius: 12px; margin: 20px 0; border: 1px solid #bbf7d0;'>
+                                                <h3 style='color: #166534; margin-top: 0; border-bottom: 1px solid #bbf7d0; padding-bottom: 8px; font-size: 16px;'>📋 تفاصيل الإقامة الفندقية والتراثية:</h3>
+                                                <p style='margin: 8px 0;'><b>رقم الحجز المرجعي للطلب:</b> #{booking.BookingNumber}</p>
+                                                <p style='margin: 8px 0;'><b>تاريخ تسجيل الوصول (Check-In):</b> {booking.StartDate.ToString("yyyy-MM-dd")} </p>
+                                                <p style='margin: 8px 0;'><b>تاريخ تسجيل المغادرة (Check-Out):</b> {booking.EndDate.ToString("yyyy-MM-dd")} </p>
+                                                <p style='margin: 8px 0;'><b>عنوان وموقع النُزل الريفي:</b> {stayLocation}</p>
+                                                <p style='margin: 8px 0;'><b>الحد الأقصى المسموح به للزوار بالنُزل:</b> {maxGuests} أفراد</p>
+                                                <p style='margin: 8px 0;'><b>تفاصيل أعداد ضيوفنا الكرام:</b> {firstDetail.NoOfAdults} بالغين، و {firstDetail.NoOfChildren} أطفال</p>
+                                                <hr style='border: none; border-top: 1px solid #bbf7d0; margin: 12px 0;' />
+                                                <p style='font-size: 18px; color: #166534; margin: 0; font-weight: bold;'>💰 الإجمالي الكلي المسدد: {booking.TotalAmount} ريال سعودي</p>
+                                            </div>
+
+                                            <div style='background: #fffbeb; padding: 15px; border-radius: 10px; border: 1px solid #fef3c7; text-align: center;'>
+                                                <p style='margin: 0; color: #b45309; font-weight: bold;'>⚠️ ملاحظة هامة: الحفاظ على الطابع التراثي والممتلكات داخل النزل رغبة مشتركة، نتمنى لكم قضاء أوقات دافئة ومليئة بالراحة والسلام.</p>
+                                            </div>
+                                            
+                                            <p style='text-align: center; color: #94a3b8; font-size: 11px; margin-top: 25px;'>إقامة سعيدة وموفقة - فريق منصة أبها توب</p>
+                                        </div>";
+                                }
+
+                                if (!string.IsNullOrEmpty(mailSubject) && !string.IsNullOrEmpty(mailBody))
+                                {
+                                    _ = _emailService.SendEmailAsync(currentUser.Email, mailSubject, mailBody);
+                                }
                             }
                         }
                         else if (type == "ProductOrder")
@@ -177,7 +282,6 @@ namespace AbhaTop.API.Controllers
                                     InsuranceAmount = order.TotalInsurance ?? 0
                                 });
 
-                                // جلب السلة الخاصة بالمستخدم ومسح محتوياتها فوراً لأن الدفع تم بنجاح!
                                 var userCart = await _context.Carts
                                     .Include(c => c.CartItems)
                                     .FirstOrDefaultAsync(c => c.UserId == userId);
@@ -190,119 +294,17 @@ namespace AbhaTop.API.Controllers
                         }
 
                         await _context.SaveChangesAsync();
-                        await dbTransaction.CommitAsync(); // 🔐 تم حفظ التغييرات في قاعدة البيانات بنجاح
+                        await dbTransaction.CommitAsync();
 
-                        // 💡 3. جلب بيانات المستخدم لإرسال الإيميل التلقائي له بناءً على نوع العملية
-                        var currentUser = await _context.Users.FindAsync(userId);
-                        if (currentUser != null && !string.IsNullOrEmpty(currentUser.Email))
+                        if (type == "GuideSubscription" && !string.IsNullOrEmpty(currentUser.Email))
                         {
-                            if (type == "GuideSubscription")
-                            {
-                                var dbGuide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
-                                if (dbGuide != null)
-                                {
-                                    string mailSubject = "🧾 تأكيد استلام رسوم الاشتراك - منصة أبها توب";
-                                    string mailBody = $@"
-                                        <div style='direction: rtl; font-family: Arial, sans-serif; padding: 20px; border: 1px solid #ddd; max-width: 600px; margin: auto;'>
-                                            <div style='text-align: center; margin-bottom: 20px;'>
-                                                <h2 style='color: #3B82F6; margin: 5px 0;'>تم استلام مدفوعاتك بنجاح 💰</h2>
-                                                <p style='color: #666; font-size: 14px;'>طلب الانضمام قيد المراجعة حالياً</p>
-                                            </div>
-                                            
-                                            <p>مرحباً الكابتن <b>{currentUser.FullName}</b>،</p>
-                                            <p>نشكرك على إتمام عملية الدفع الخاصة بالاشتراك السنوي للمرشدين السياحيين في منصة أبها توب. نود إعلامك بأن عملية الدفع قد تمت بنجاح وبانتظار مراجعة وقبول الإدارة لحسابك.</p>
-                                            
-                                            <div style='background: #f8f9fa; padding: 15px; border-radius: 8px; margin: 20px 0; border: 1px solid #e5e7eb;'>
-                                                <h3 style='color: #374151; margin-top: 0; border-bottom: 1px solid #eee; padding-bottom: 8px;'>تفاصيل عملية الدفع:</h3>
-                                                <p style='margin: 8px 0;'><b>نوع العملية:</b> رسوم اشتراك سنوي (مرشد سياحي)</p>
-                                                <p style='margin: 8px 0;'><b>المبلغ المدفوع:</b> 300.00 ريال سعودي</p>
-                                                <p style='margin: 8px 0;'><b>حالة الطلب الحالية:</b> في انتظار موافقة الأدمن (Pending Admin Approval)</p>
-                                            </div>
-
-                                            <div style='background: #fffbeb; padding: 15px; border-radius: 8px; border: 1px solid #fef3c7; text-align: center;'>
-                                                <p style='margin: 0; color: #b45309; font-weight: bold;'>⚠️ طلبك الآن قيد التدقيق، وسيتم إرسال إيميل تلقائي آخر فور قبول الأدمن للـ Request وتفعيل حسابك للدخول إلى المنصة.</p>
-                                            </div>
-                                            
-                                            <p style='text-align: center; color: #888; font-size: 12px; margin-top: 25px;'>إدارة منصة أبها توب</p>
-                                        </div>";
-
-                                    await _emailService.SendEmailAsync(currentUser.Email, mailSubject, mailBody);
-                                }
-                            }
-                            else if (type == "ProductOrder")
-                            {
-                                var dbOrder = await _context.Orders
-                                    .Include(o => o.OrderItems)
-                                    .FirstOrDefaultAsync(o => o.OrderNumber == referenceId);
-
-                                if (dbOrder != null)
-                                {
-                                    string mailSubject = $"فاتورة شراء رقم #{dbOrder.OrderNumber} - منصة أبها توب";
-                                    string mailBody = $@"
-                                        <div style='direction: rtl; font-family: Arial, sans-serif; padding: 20px; border: 1px solid #ddd; max-width: 600px; margin: auto;'>
-                                            <h2 style='color: #4F46E5; text-align: center;'>فاتورة شراء رقم #{dbOrder.OrderNumber}</h2>
-                                            <p>مرحباً <b>{currentUser.FullName}</b>، تم تأكيد عملية الدفع بنجاح وإليك تفاصيل طلبك:</p>
-                                            
-                                            <table style='width: 100%; border-collapse: collapse; margin-top: 15px;'>
-                                                <tr style='background-color: #f1f5f9; border-bottom: 2px solid #ddd;'>
-                                                    <th style='padding: 10px; text-align: right;'>اسم المنتج</th>
-                                                    <th style='padding: 10px; text-align: left;'>السعر</th>
-                                                </tr>";
-
-                                    foreach (var item in dbOrder.OrderItems)
-                                    {
-                                        mailBody += $@"
-                                                <tr style='border-bottom: 1px solid #eee;'>
-                                                    <td style='padding: 10px;'>منتج رقم {item.EntityId}</td>
-                                                    <td style='padding: 10px; text-align: left;'>{item.FinalPrice} ريال</td>
-                                                </tr>";
-                                    }
-
-                                    mailBody += $@"
-                                            </table>
-                                            
-                                            <div style='margin-top: 20px; background: #fafafa; padding: 15px; border-radius: 8px; border: 1px solid #eaeaea;'>
-                                                <p style='margin: 5px 0;'><b>المبلغ الأساسي:</b> {dbOrder.TotalBase} ريال</p>
-                                                <p style='margin: 5px 0;'><b>الضريبة (VAT):</b> {dbOrder.TotalVat} ريال</p>
-                                                <hr style='border: none; border-top: 1px solid #ddd; margin: 10px 0;' />
-                                                <p style='font-size: 18px; color: #4F46E5; margin: 0;'><b>الإجمالي الكلي المدفوع:</b> {dbOrder.GrandTotal} ريال</p>
-                                            </div>
-                                            <p style='text-align: center; color: #888; font-size: 12px; margin-top: 20px;'>شكراً لتسوقك معنا - منصة أبها توب</p>
-                                        </div>";
-
-                                    await _emailService.SendEmailAsync(currentUser.Email, mailSubject, mailBody);
-                                }
-                            }
-                            else if (type == "Booking")
-                            {
-                                var dbBooking = await _context.Bookings
-                                    .Include(b => b.BookingDetails)
-                                    .FirstOrDefaultAsync(b => b.BookingNumber == referenceId);
-
-                                if (dbBooking != null)
-                                {
-                                    string mailSubject = $"تأكيد حجز رحلة رقم #{dbBooking.BookingNumber} - منصة أبها توب";
-                                    string mailBody = $@"
-                                        <div style='direction: rtl; font-family: Arial, sans-serif; padding: 20px; border: 1px solid #ddd; max-width: 600px; margin: auto;'>
-                                            <h2 style='color: #0EA5E9; text-align: center;'>تم تأكيد حجزك بنجاح! 🗺️</h2>
-                                            <p>مرحباً <b>{currentUser.FullName}</b>، تم دفع رسوم الحجز بنجاح وتأكيد ميعادك مع المرشد.</p>
-                                            
-                                            <div style='background: #f8f9fa; padding: 15px; border-radius: 5px; margin: 15px 0;'>
-                                                <h3>تفاصيل الحجز الأساسية:</h3>
-                                                <p><b>رقم الحجز:</b> {dbBooking.BookingNumber}</p>
-                                                <p><b>رقم الهاتف:</b> {currentUser.PhoneNumber ?? "غير مسجل"}</p>
-                                                <p><b>تاريخ الحجز:</b> {dbBooking.BookingDate.ToString("yyyy-MM-dd")}</p>
-                                            </div>
-
-                                            <div style='background: #e0f2fe; padding: 15px; border-radius: 8px;'>
-                                                <p style='font-size: 18px; color: #0284C7; margin: 0;'><b>إجمالي المبلغ المدفوع:</b> {dbBooking.TotalAmount} ريال</p>
-                                            </div>
-                                            <p style='text-align: center; color: #888; font-size: 12px; margin-top: 20px;'>رحلة سعيدة وممتعة - منصة أبها توب</p>
-                                        </div>";
-
-                                    await _emailService.SendEmailAsync(currentUser.Email, mailSubject, mailBody);
-                                }
-                            }
+                            string mailSubject = "🧾 تأكيد استلام رسوم الاشتراك - منصة أبها توب";
+                            string mailBody = $@"
+                                <div style='direction: rtl; font-family: Arial, sans-serif; padding: 20px; border: 1px solid #ddd; max-width: 600px; margin: auto;'>
+                                    <h2 style='color: #3B82F6; text-align: center;'>تم استلام مدفوعاتك بنجاح 💰</h2>
+                                    <p>مرحباً الكابتن <b>{currentUser.FullName}</b>، تم استلام رسوم الاشتراك السنوي 300 ريال وحسابك الآن قيد المراجعة والتدقيق من قبل الإدارة.</p>
+                                </div>";
+                            _ = _emailService.SendEmailAsync(currentUser.Email, mailSubject, mailBody);
                         }
 
                         return Ok(new { Message = "Payment verified!", Type = type });
@@ -317,16 +319,16 @@ namespace AbhaTop.API.Controllers
             return BadRequest("Payment status is not paid.");
         }
     }
+}
 
-    public class PaymentRequestDto
-    {
-        [JsonPropertyName("type")]
-        public string Type { get; set; }
+public class PaymentRequestDto
+{
+    [JsonPropertyName("type")]
+    public string Type { get; set; }
 
-        [JsonPropertyName("referenceId")]
-        public int ReferenceId { get; set; }
+    [JsonPropertyName("referenceId")]
+    public int ReferenceId { get; set; }
 
-        [JsonPropertyName("paymentMethod")]
-        public string? PaymentMethod { get; set; }
-    }
+    [JsonPropertyName("paymentMethod")]
+    public string? PaymentMethod { get; set; }
 }
