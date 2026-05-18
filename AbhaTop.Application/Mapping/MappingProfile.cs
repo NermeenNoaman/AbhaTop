@@ -9,20 +9,23 @@ namespace AbhaTop.Application.Mapping
     {
         public MappingProfile()
         {
-            //CreateMap<Destination, DestinationResponseDto>()
-            //        .ForMember(dest => dest.PhotoUrls,
-            //        opt => opt.MapFrom(src =>
-            //        src.EntitiesPhotos.Select(p => p.Photo).ToList()));
+
 
             CreateMap<Destination, DestinationResponseDto>()
-                .ForMember(dest => dest.PhotoUrls, opt => opt.Ignore());
+                 .ForMember(dest => dest.PhotoUrls, opt => opt.Ignore())
+                 .ForMember(dest => dest.GuideName, opt =>
+                     opt.MapFrom(src => src.Guide.NameAr))
+                 .ForMember(dest => dest.GuidePhoto, opt =>
+                     opt.MapFrom(src => src.Guide.ProfilePhoto));
+                        CreateMap<CreateDestinationDto, Destination>()
+                .ForMember(dest => dest.MainPhoto, opt => opt.Ignore());
 
-            CreateMap<Destination, DestinationResponseDto>();
+            CreateMap<UpdateDestinationDto, Destination>()
+                .ForMember(dest => dest.MainPhoto, opt => opt.Ignore())
+                .ForMember(dest => dest.GuideId, opt => opt.Ignore())   
+                .ForMember(dest => dest.IsDeleted, opt => opt.Ignore()) 
+                .ForMember(dest => dest.Id, opt => opt.Ignore());
 
-            //CreateMap<Festival, FestivalResponseDto>()
-            //    .ForMember(fest => fest.PhotoUrls,
-            //        opt => opt.MapFrom(src =>
-            //        src.EntitiesPhotos.Select(p => p.Photo).ToList()));
 
             CreateMap<Festival, FestivalResponseDto>()
                 .ForMember(fest => fest.PhotoUrls, opt => opt.Ignore());
@@ -48,10 +51,7 @@ namespace AbhaTop.Application.Mapping
                 .ForMember(dest => dest.MainImage, opt => opt.Ignore());
             CreateMap<UpdateTransportationDTO, Transportation>();
 
-            //CreateMap<HeritageStay, HeritageStayResponseDto>()
-            //    .ForMember(her => her.PhotoUrls,
-            //    opt => opt.MapFrom(src =>
-            //    src.EntitiesPhotos.Select(p => p.Photo).ToList()));
+            
 
             CreateMap<HeritageStay, HeritageStayResponseDto>()
                 .ForMember(her => her.PhotoUrls, opt => opt.Ignore());
@@ -59,7 +59,10 @@ namespace AbhaTop.Application.Mapping
             // Create Mapping
             CreateMap<CreateHeritageStayDto, HeritageStay>()
                 .ForMember(dest => dest.MainImage, opt => opt.Ignore());
-            CreateMap<UpdateHeritageStayDto, HeritageStay>();
+            CreateMap<UpdateHeritageStayDto, HeritageStay>()
+                .ForMember(dest => dest.MainImage, opt => opt.Ignore()) // ✅ مش هيمسح الصورة القديمة
+                .ForMember(dest => dest.IsDeleted, opt => opt.Ignore())
+                .ForMember(dest => dest.Id, opt => opt.Ignore());
 
             CreateMap<Equipment, EquipmentResponseDto>();
             CreateMap<CreateEquipmentDto, Equipment>();

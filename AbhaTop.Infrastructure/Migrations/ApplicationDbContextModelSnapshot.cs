@@ -101,12 +101,6 @@ namespace AbhaTop.Infrastructure.Migrations
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("bit");
 
-                    b.Property<string>("RefreshToken")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTime?>("RefreshTokenExpiryTime")
-                        .HasColumnType("datetime2");
-
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("nvarchar(max)");
 
@@ -130,7 +124,1060 @@ namespace AbhaTop.Infrastructure.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
-            
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Booking", b =>
+                {
+                    b.Property<int>("BookingNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("BookingNumber"));
+
+                    b.Property<DateOnly>("BookingDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("DateCanselled")
+                        .HasColumnType("date")
+                        .HasColumnName("dateCanselled");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("decimal(9, 2)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int")
+                        .HasColumnName("userID");
+
+                    b.HasKey("BookingNumber");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Bookings");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.BookingDetail", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BookingNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EntityId")
+                        .HasColumnType("int")
+                        .HasColumnName("EntityID");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int?>("GuideId")
+                        .HasColumnType("int")
+                        .HasColumnName("GuideID");
+
+                    b.Property<short>("NoOfAdults")
+                        .HasColumnType("smallint");
+
+                    b.Property<short>("NoOfChildren")
+                        .HasColumnType("smallint");
+
+                    b.Property<short>("NoOfElderly")
+                        .HasColumnType("smallint");
+
+                    b.Property<decimal>("PriceAtBooking")
+                        .HasColumnType("decimal(9, 2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingNumber");
+
+                    b.HasIndex("GuideId");
+
+                    b.ToTable("BookingDetails");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.BookingStatus", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BookingId")
+                        .HasColumnType("int")
+                        .HasColumnName("BookingID");
+
+                    b.Property<DateOnly>("DateChange")
+                        .HasColumnType("date");
+
+                    b.Property<string>("NewStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("OldStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int")
+                        .HasColumnName("userID");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("BookingStatuses");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Cart", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly?>("CreatedAt")
+                        .HasColumnType("date")
+                        .HasColumnName("createdAt");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Cart", (string)null);
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.CartItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CartId")
+                        .HasColumnType("int")
+                        .HasColumnName("cartId");
+
+                    b.Property<int>("EntityId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal?>("InsuranceAmount")
+                        .HasColumnType("decimal(9, 2)")
+                        .HasColumnName("insuranceAmount");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("decimal(9, 2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CartId");
+
+                    b.ToTable("CartItem", (string)null);
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.ChatRoom", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("GuideId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TouristId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GuideId");
+
+                    b.HasIndex("TouristId");
+
+                    b.ToTable("ChatRooms");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Destination", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("DescriptionAr")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("DescriptionEn")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("DurationInDays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GuideId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LocationAr")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("LocationEn")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("MainPhoto")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("Price")
+                        .HasColumnType("decimal(9, 2)");
+
+                    b.Property<string>("TitleAr")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("TitleEn")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GuideId");
+
+                    b.ToTable("Destinations");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.EntitiesPhoto", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("description");
+
+                    b.Property<int>("EntityId")
+                        .HasColumnType("int")
+                        .HasColumnName("EntityID");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("MediaType")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Photo")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("EntitiesPhotos");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Equipment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal?>("DailyRate")
+                        .HasColumnType("decimal(9, 2)");
+
+                    b.Property<decimal?>("HourlyRate")
+                        .HasColumnType("decimal(9, 2)");
+
+                    b.Property<decimal>("InsuranceAmount")
+                        .HasColumnType("decimal(9, 2)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("isActive");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("isDeleted");
+
+                    b.Property<string>("MainImage")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ShortDescriptionAr")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ShortDescriptionEn")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("TitleAr")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("TitleEn")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("UsingTypeAr")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("UsingTypeEn")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Equipments");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Festival", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AgeRange")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("DescriptionAr")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("DescriptionEn")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("EndDate")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("Image")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("Image");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LocationAr")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("LocationEn")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("datetime");
+
+                    b.Property<decimal>("TicketPrice")
+                        .HasColumnType("decimal(18, 2)");
+
+                    b.Property<string>("TitleAr")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("TitleEn")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Festivals");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Guide", b =>
+                {
+                    b.Property<int>("GuideId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("GuideID");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("GuideId"));
+
+                    b.Property<string>("BioAr")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("bioAr");
+
+                    b.Property<string>("BioEn")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("bioEn");
+
+                    b.Property<string>("CoverageAreaAr")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("CoverageAreaEn")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("IDnumber")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("IDnumber");
+
+                    b.Property<bool>("IsApproved")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LanguagesAr")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("LanguagesEn")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("NameAr")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("NameEn")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ProfilePhoto")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("ProfilePhoto");
+
+                    b.Property<string>("SpecializationsAr")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("SpecializationsEn")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateOnly?>("StartSubscription")
+                        .HasColumnType("date")
+                        .HasColumnName("startSubscription");
+
+                    b.Property<bool?>("Status")
+                        .HasColumnType("bit")
+                        .HasColumnName("status");
+
+                    b.Property<DateOnly?>("SubscriptionExpiry")
+                        .HasColumnType("date")
+                        .HasColumnName("subscriptionExpiry");
+
+                    b.Property<string>("Tourismlicense")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("TourismlicensePDF")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("TourismlicensePDF");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int")
+                        .HasColumnName("UserID");
+
+                    b.HasKey("GuideId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Guides");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.HeritageStay", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("DescriptionAr")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("DescriptionEn")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LocationAr")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("LocationEn")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("MainImage")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("MaxGuests")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PricePerNight")
+                        .HasColumnType("decimal(18, 2)");
+
+                    b.Property<string>("TitleAr")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("TitleEn")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Heritage Stays", (string)null);
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Invoice", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("InsuranceAmount")
+                        .HasColumnType("decimal(9, 2)");
+
+                    b.Property<string>("InvoiceType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("invoiceType");
+
+                    b.Property<int>("ProcessId")
+                        .HasColumnType("int")
+                        .HasColumnName("processID");
+
+                    b.Property<string>("ProcessType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasColumnType("decimal(9, 2)")
+                        .HasColumnName("subtotal");
+
+                    b.Property<decimal?>("VatAmount")
+                        .HasColumnType("decimal(9, 2)")
+                        .HasColumnName("vatAmount");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProcessId");
+
+                    b.ToTable("Invoice", (string)null);
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Message", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("MessageBody")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("RoomId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SenderId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RoomId");
+
+                    b.ToTable("Messages");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Order", b =>
+                {
+                    b.Property<int>("OrderNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("orderNumber");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("OrderNumber"));
+
+                    b.Property<decimal>("GrandTotal")
+                        .HasColumnType("decimal(9, 2)")
+                        .HasColumnName("grandTotal");
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("paymentMethod");
+
+                    b.Property<string>("PaymentStatus")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("status");
+
+                    b.Property<decimal>("TotalBase")
+                        .HasColumnType("decimal(9, 2)")
+                        .HasColumnName("totalBase");
+
+                    b.Property<decimal?>("TotalInsurance")
+                        .HasColumnType("decimal(9, 2)");
+
+                    b.Property<decimal?>("TotalVat")
+                        .HasColumnType("decimal(9, 2)")
+                        .HasColumnName("totalVat");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int")
+                        .HasColumnName("userID");
+
+                    b.HasKey("OrderNumber");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Orders");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.OrderItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal?>("DurationInHours")
+                        .HasColumnType("decimal(6, 2)")
+                        .HasColumnName("durationInHours");
+
+                    b.Property<int>("EntityId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<decimal>("FinalPrice")
+                        .HasColumnType("decimal(9, 2)")
+                        .HasColumnName("finalPrice");
+
+                    b.Property<int>("OrderNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("orderNumber");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderNumber");
+
+                    b.ToTable("OrderItems");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.RefreshToken", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("Created")
+                        .HasColumnType("datetime");
+
+                    b.Property<DateTime>("Expires")
+                        .HasColumnType("datetime");
+
+                    b.Property<DateTime?>("Revoked")
+                        .HasColumnType("datetime");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("RefreshTokens", (string)null);
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Review", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BookingNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EntityId")
+                        .HasColumnType("int")
+                        .HasColumnName("EntityID");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal>("Rate")
+                        .HasColumnType("decimal(1, 0)")
+                        .HasColumnName("rate");
+
+                    b.Property<string>("ReviewText")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("reviewText");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int")
+                        .HasColumnName("userID");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingNumber");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Reviews");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Souvenir", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("isDeleted");
+
+                    b.Property<string>("MainImage")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("mainImage");
+
+                    b.Property<decimal>("Price")
+                        .HasColumnType("decimal(9, 2)")
+                        .HasColumnName("price");
+
+                    b.Property<int>("Stock")
+                        .HasColumnType("int")
+                        .HasColumnName("stock");
+
+                    b.Property<string>("TitleAr")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("TitleEn")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("TypeAr")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("TypeEn")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Souvenirs");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.SystemSetting", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("CommissionRate")
+                        .HasColumnType("decimal(5, 2)");
+
+                    b.Property<string>("StartScreen")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("VatPercentage")
+                        .HasColumnType("decimal(6, 2)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SystemSettings");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.TourPhoto", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Description")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("GuideId")
+                        .HasColumnType("int")
+                        .HasColumnName("GuideID");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("MediaType")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Photo")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Title")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GuideId");
+
+                    b.ToTable("TourPhotos");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Transaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(9, 2)");
+
+                    b.Property<int>("InvoiceId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("type");
+
+                    b.Property<int>("WalletId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WalletId");
+
+                    b.ToTable("Transactions");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Transportation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<short>("Capacity")
+                        .HasColumnType("smallint");
+
+                    b.Property<bool>("IsAvailable")
+                        .HasColumnType("bit")
+                        .HasColumnName("isAvailable");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("isDeleted");
+
+                    b.Property<bool>("IsWithDriver")
+                        .HasColumnType("bit")
+                        .HasColumnName("isWithDriver");
+
+                    b.Property<string>("MainImage")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("TitleAr")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("TitleEn")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("VehcleTypeAr")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("vehcleTypeAr");
+
+                    b.Property<string>("VehcleTypeEn")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("vehcleTypeEn");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("transportations", (string)null);
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Wallet", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Balance")
+                        .HasColumnType("decimal(9, 2)");
+
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("int")
+                        .HasColumnName("ownerID");
+
+                    b.Property<decimal>("PendingBalance")
+                        .HasColumnType("decimal(9, 2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("Wallets");
+                });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>
                 {
@@ -235,7 +1282,232 @@ namespace AbhaTop.Infrastructure.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
-            
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Booking", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.ApplicationUser", "User")
+                        .WithMany("Bookings")
+                        .HasForeignKey("UserId")
+                        .IsRequired()
+                        .HasConstraintName("FK_Bookings_User");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.BookingDetail", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.Entities.Booking", "BookingNumberNavigation")
+                        .WithMany("BookingDetails")
+                        .HasForeignKey("BookingNumber")
+                        .IsRequired()
+                        .HasConstraintName("FK_BookingDetails_Bookings");
+
+                    b.HasOne("AbhaTop.Domain.Models.Entities.Guide", "Guide")
+                        .WithMany("BookingDetails")
+                        .HasForeignKey("GuideId")
+                        .HasConstraintName("FK_BookingDetails_Guides");
+
+                    b.Navigation("BookingNumberNavigation");
+
+                    b.Navigation("Guide");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.BookingStatus", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.Entities.Booking", "Booking")
+                        .WithMany("BookingStatuses")
+                        .HasForeignKey("BookingId")
+                        .IsRequired()
+                        .HasConstraintName("FK_BookingStatuses_Bookings");
+
+                    b.HasOne("AbhaTop.Domain.Models.ApplicationUser", "User")
+                        .WithMany("BookingStatuses")
+                        .HasForeignKey("UserId")
+                        .IsRequired()
+                        .HasConstraintName("FK_BookingStatuses_User");
+
+                    b.Navigation("Booking");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Cart", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.ApplicationUser", "User")
+                        .WithMany("Carts")
+                        .HasForeignKey("UserId")
+                        .IsRequired()
+                        .HasConstraintName("FK_Cart_User");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.CartItem", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.Entities.Cart", "Cart")
+                        .WithMany("CartItems")
+                        .HasForeignKey("CartId")
+                        .IsRequired()
+                        .HasConstraintName("FK_CartItem_Cart");
+
+                    b.Navigation("Cart");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.ChatRoom", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.ApplicationUser", "Guide")
+                        .WithMany("ChatRoomGuides")
+                        .HasForeignKey("GuideId")
+                        .IsRequired()
+                        .HasConstraintName("FK_ChatRooms_User1");
+
+                    b.HasOne("AbhaTop.Domain.Models.ApplicationUser", "Tourist")
+                        .WithMany("ChatRoomTourists")
+                        .HasForeignKey("TouristId")
+                        .IsRequired()
+                        .HasConstraintName("FK_ChatRooms_User");
+
+                    b.Navigation("Guide");
+
+                    b.Navigation("Tourist");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Destination", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.Entities.Guide", "Guide")
+                        .WithMany("Destinations")
+                        .HasForeignKey("GuideId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Guide");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Guide", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.ApplicationUser", "User")
+                        .WithMany("Guides")
+                        .HasForeignKey("UserId")
+                        .IsRequired()
+                        .HasConstraintName("FK_Guides_User");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Invoice", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.Entities.Booking", "Process")
+                        .WithMany("Invoices")
+                        .HasForeignKey("ProcessId")
+                        .IsRequired()
+                        .HasConstraintName("FK_Invoice_Bookings");
+
+                    b.HasOne("AbhaTop.Domain.Models.Entities.Order", "ProcessNavigation")
+                        .WithMany("Invoices")
+                        .HasForeignKey("ProcessId")
+                        .IsRequired()
+                        .HasConstraintName("FK_Invoice_Orders");
+
+                    b.Navigation("Process");
+
+                    b.Navigation("ProcessNavigation");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Message", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.Entities.ChatRoom", "Room")
+                        .WithMany("Messages")
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Room");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Order", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.ApplicationUser", "User")
+                        .WithMany("Orders")
+                        .HasForeignKey("UserId")
+                        .IsRequired()
+                        .HasConstraintName("FK_Orders_User");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.OrderItem", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.Entities.Order", "OrderNumberNavigation")
+                        .WithMany("OrderItems")
+                        .HasForeignKey("OrderNumber")
+                        .IsRequired()
+                        .HasConstraintName("FK_OrderItems_Orders");
+
+                    b.Navigation("OrderNumberNavigation");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.RefreshToken", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.ApplicationUser", "User")
+                        .WithMany("RefreshTokens")
+                        .HasForeignKey("UserId")
+                        .IsRequired()
+                        .HasConstraintName("FK_RefreshTokens_User");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Review", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.Entities.Booking", "BookingNumberNavigation")
+                        .WithMany("Reviews")
+                        .HasForeignKey("BookingNumber")
+                        .IsRequired()
+                        .HasConstraintName("FK_Reviews_Bookings");
+
+                    b.HasOne("AbhaTop.Domain.Models.ApplicationUser", "User")
+                        .WithMany("Reviews")
+                        .HasForeignKey("UserId")
+                        .IsRequired()
+                        .HasConstraintName("FK_Reviews_User");
+
+                    b.Navigation("BookingNumberNavigation");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.TourPhoto", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.Entities.Guide", "Guide")
+                        .WithMany("TourPhotos")
+                        .HasForeignKey("GuideId")
+                        .IsRequired()
+                        .HasConstraintName("FK_TourPhotos_Guides1");
+
+                    b.Navigation("Guide");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Transaction", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.Entities.Wallet", "Wallet")
+                        .WithMany("Transactions")
+                        .HasForeignKey("WalletId")
+                        .IsRequired()
+                        .HasConstraintName("FK_Transactions_Wallets");
+
+                    b.Navigation("Wallet");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Wallet", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.ApplicationUser", "Owner")
+                        .WithMany("Wallets")
+                        .HasForeignKey("OwnerId")
+                        .IsRequired()
+                        .HasConstraintName("FK_Wallets_User");
+
+                    b.Navigation("Owner");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>
                 {
                     b.HasOne("AbhaTop.Domain.Models.ApplicationRole", null)
@@ -287,8 +1559,70 @@ namespace AbhaTop.Infrastructure.Migrations
                         .IsRequired();
                 });
 
-            
-           
+            modelBuilder.Entity("AbhaTop.Domain.Models.ApplicationUser", b =>
+                {
+                    b.Navigation("BookingStatuses");
+
+                    b.Navigation("Bookings");
+
+                    b.Navigation("Carts");
+
+                    b.Navigation("ChatRoomGuides");
+
+                    b.Navigation("ChatRoomTourists");
+
+                    b.Navigation("Guides");
+
+                    b.Navigation("Orders");
+
+                    b.Navigation("RefreshTokens");
+
+                    b.Navigation("Reviews");
+
+                    b.Navigation("Wallets");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Booking", b =>
+                {
+                    b.Navigation("BookingDetails");
+
+                    b.Navigation("BookingStatuses");
+
+                    b.Navigation("Invoices");
+
+                    b.Navigation("Reviews");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Cart", b =>
+                {
+                    b.Navigation("CartItems");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.ChatRoom", b =>
+                {
+                    b.Navigation("Messages");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Guide", b =>
+                {
+                    b.Navigation("BookingDetails");
+
+                    b.Navigation("Destinations");
+
+                    b.Navigation("TourPhotos");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Order", b =>
+                {
+                    b.Navigation("Invoices");
+
+                    b.Navigation("OrderItems");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Wallet", b =>
+                {
+                    b.Navigation("Transactions");
+                });
 #pragma warning restore 612, 618
         }
     }
