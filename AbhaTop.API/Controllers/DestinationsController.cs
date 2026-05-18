@@ -3,6 +3,7 @@ using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Domain.QueryParameters;
 using AbhaTop.Infrastructure.Data;
+using AbhaTop.Infrastructure.Services;
 using AutoMapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -85,43 +86,59 @@ namespace AbhaTop.API.Controllers
         [AllowAnonymous]
         public async Task<IActionResult> GetById(int id)
         {
-            var destination = await _destinationRepository.GetByIdAsync(id);
+            var destination = await _destinationRepository.GetByIdAsyncWithGuide(id);
             if (destination is null) return NotFound($"Destination with ID {id} not found.");
             return Ok(_mapper.Map<DestinationResponseDto>(destination));
         }
 
         // 5. CREATE: Authorized guides only
         [HttpPost]
-        [Authorize(Roles = "TourGuide")]
-        public async Task<IActionResult> Create(CreateDestinationDto dto)
+        [Authorize(Roles = "TourGuide")] // المرشد فقط هو من ينشئ
+        public async Task<IActionResult> Create([FromForm] CreateDestinationDto dto)
         {
-            var guideId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            // 1. جلب بيانات المرشد الحالي من الـ Token
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
+
+            if (guide == null) return Unauthorized("يجب أن تكون مرشداً مسجلاً لإضافة وجهة.");
+
+            
 
             var destination = _mapper.Map<Destination>(dto);
-            destination.GuideId = guideId; // بياخده من التوكن
+            destination.GuideId = guide.GuideId; // ربط الوجهة بالمرشد الحالي
+
+            destination.Guide= guide; // ربط الوجهة بالمرشد الحالي عشان نقدر نستخدم بياناته في الـ Response بعدين
+
+            // 2. رفع الصورة
+            if (dto.PhotoFile is null)
+                return BadRequest("Main photo is required.");
+
+            var contentType = dto.PhotoFile.ContentType.ToLower();
+            destination.MainPhoto = contentType.Contains("video")
+                ? await _fileUpload.UploadVideoAsync(dto.PhotoFile)
+                : await _fileUpload.UploadImageAsync(dto.PhotoFile);
 
             await _destinationRepository.AddAsync(destination);
-            return CreatedAtAction(nameof(GetById), new { id = destination.Id },
-                _mapper.Map<DestinationResponseDto>(destination));
+            return Ok(_mapper.Map<DestinationResponseDto>(destination));
         }
 
-      
+
         [HttpPut("{id}")]
         [Authorize(Roles = "TourGuide")]
-        public async Task<IActionResult> Update(int id, UpdateDestinationDto dto)
+        public async Task<IActionResult> Update(int id, [FromForm] UpdateDestinationDto dto)
         {
             var guideId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
             var destination = await _destinationRepository.GetByIdAsync(id);
             if (destination is null) return NotFound($"Destination with ID {id} not found.");
 
-            // بيتأكد إن الـ Destination دي بتاعته هو
-            if (destination.GuideId != guideId) return Forbid($"Destination with ID {id} is not owned by the current guide.");
-
-            if (destination == null) return NotFound();
-
+            // جيب الـ Guide بتاع الـ User ده
             var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == guideId);
-            if (destination.GuideId != guide?.GuideId) return Forbid("You do not have permission to edit this destination.");
+            if (guide is null) return Forbid("Guide profile not found.");
+
+            // تحقق واحد بس وصح
+            if (destination.GuideId != guide.GuideId)
+                return Forbid("You do not have permission to edit this destination.");
 
             // Map existing fields
             _mapper.Map(dto, destination);
@@ -155,10 +172,19 @@ namespace AbhaTop.API.Controllers
             var destination = await _destinationRepository.GetByIdAsync(id);
             if (destination == null) return NotFound();
 
-            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
             var userRoles = User.FindAll(ClaimTypes.Role).Select(r => r.Value).ToList();
 
-            if (destination.GuideId != guide?.GuideId && !userRoles.Contains("Admin"))
+            // Admin أو Employee يقدر يمسح أي destination
+            if (userRoles.Contains("Admin") || userRoles.Contains("Employee"))
+            {
+                destination.IsDeleted = true;
+                _destinationRepository.Update(destination);
+                return Ok(new { Message = "Destination deleted successfully." });
+            }
+
+            // TourGuide يقدر يمسح بتاعته بس
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
+            if (guide is null || destination.GuideId != guide.GuideId)
                 return Forbid();
 
             destination.IsDeleted = true;
@@ -184,10 +210,11 @@ namespace AbhaTop.API.Controllers
         public async Task<IActionResult> GetDeletedForTourGuide()
         {
             var guideId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == guideId);
+            if (guide is null) return Forbid("Guide profile not found.");
             var data = await _context.Destinations
                 .IgnoreQueryFilters()
-                .Where(d => d.IsDeleted && d.GuideId == guideId)
+                .Where(d => d.IsDeleted && d.GuideId == guide.GuideId)
                 .ToListAsync();
 
             return Ok(_mapper.Map<IEnumerable<DestinationResponseDto>>(data));
@@ -204,8 +231,19 @@ namespace AbhaTop.API.Controllers
 
             if (destination == null) return NotFound();
 
+            var userRoles = User.FindAll(ClaimTypes.Role).Select(r => r.Value).ToList();
+
+            // Admin أو Employee يقدر يرجع أي destination
+            if (userRoles.Contains("Admin") || userRoles.Contains("Employee"))
+            {
+                destination.IsDeleted = false;
+                _destinationRepository.Update(destination);
+                return Ok(new { Message = "Destination restored successfully." });
+            }
+
+            // TourGuide يقدر يرجع بتاعته بس
             var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
-            if (destination.GuideId != guide?.GuideId && !User.IsInRole("Admin"))
+            if (guide is null || destination.GuideId != guide.GuideId)
                 return Forbid();
 
             destination.IsDeleted = false;
@@ -225,7 +263,7 @@ namespace AbhaTop.API.Controllers
 
         [HttpPost("{destinationId:int}/media")]
         [RequestSizeLimit(100 * 1024 * 1024)] // 100MB عشان الفيديو
-        //[Authorize (Roles ="Admin, Employee")]
+        [Authorize (Roles ="TourGuide")]
         public async Task<IActionResult> UploadMedia(int destinationId, [FromForm] PhotoUploadDto dto)
         {
             string url;
@@ -267,7 +305,7 @@ namespace AbhaTop.API.Controllers
 
 
         [HttpDelete("{destinationId:int}/media/{mediaId:int}")]
-        //[Authorize(Roles = "Admin,Employee")]
+        [Authorize(Roles = "TourGuide")]
         public async Task<IActionResult> DeleteMedia(int destinationId, int mediaId)
         {
             var media = await _photoRepo.GetByIdAsync(mediaId);

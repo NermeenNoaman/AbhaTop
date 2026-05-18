@@ -12,7 +12,9 @@ namespace AbhaTop.Domain.Interfaces
     public interface IDestinationRepository:IGenericRepository<Destination>
     {
         Task<PagedResult<Destination>> GetAllAsync(DestinationQueryParameters parameters);
-        
+        Task<Destination?> GetByIdAsyncWithGuide(int id);
+
+
 
     }
 }

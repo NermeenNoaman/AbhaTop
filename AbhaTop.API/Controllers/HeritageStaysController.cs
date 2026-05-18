@@ -66,15 +66,18 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpPost]
-        //[Authorize(Roles = "Admin,Employee")]
-        public async Task<IActionResult> Create(CreateHeritageStayDto dto)
+        [Authorize(Roles = "Admin,Employee")]
+        public async Task<IActionResult> Create([FromForm] CreateHeritageStayDto dto)
         {
             var heritageStay = _mapper.Map<HeritageStay>(dto);
 
-            if (dto.File != null)
-            {
-                heritageStay.MainImage = await _fileUpload.UploadImageAsync(dto.File);
-            }
+            if (dto.PhotoFile is null)
+                return BadRequest("Main image is required.");
+
+            var contentType = dto.PhotoFile.ContentType.ToLower();
+            heritageStay.MainImage = contentType.Contains("video")
+                ? await _fileUpload.UploadVideoAsync(dto.PhotoFile)
+                : await _fileUpload.UploadImageAsync(dto.PhotoFile);
 
             await _repository.AddAsync(heritageStay);
 
@@ -84,17 +87,17 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpPut("{id}")]
-        //[Authorize(Roles = "Admin,Employee")]
-        public async Task<IActionResult> Update(int id, UpdateHeritageStayDto dto)
+        [Authorize(Roles = "Admin,Employee")]
+        public async Task<IActionResult> Update(int id, [FromForm] UpdateHeritageStayDto dto)
         {
             var heritageStay = await _repository.GetByIdAsync(id);
             if (heritageStay == null) return NotFound();
 
             _mapper.Map(dto, heritageStay);
 
-            if (dto.File != null)
+            if (dto.PhotoFile != null)
             {
-                heritageStay.MainImage = await _fileUpload.UploadImageAsync(dto.File);
+                var contentType = dto.PhotoFile.ContentType.ToLower();
             }
 
             _repository.Update(heritageStay);
@@ -102,7 +105,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpDelete("{id}")]
-        //[Authorize(Roles = "Admin,Employee")]
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Delete(int id)
         {
             var heritageStay = await _repository.GetByIdAsync(id);
@@ -116,7 +119,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpGet("deleted")]
-        //[Authorize(Roles = "Admin,Employee")]
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> GetDeleted()
         {
             var data = await _context.HeritageStays
@@ -128,7 +131,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpPatch("restore/{id}")]
-        //[Authorize(Roles = "Admin,Employee")]
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Restore(int id)
         {
             var heritageStay = await _context.HeritageStays
@@ -156,7 +159,7 @@ namespace AbhaTop.API.Controllers
 
         [HttpPost("{HeritageStayId:int}/media")]
         [RequestSizeLimit(100 * 1024 * 1024)] // 100MB عشان الفيديو
-        //[Authorize (Roles ="Admin, Employee")]
+        [Authorize (Roles ="Admin, Employee")]
         public async Task<IActionResult> UploadMedia(int HeritageStayId, [FromForm] PhotoUploadDto dto)
         {
             string url;
@@ -198,7 +201,7 @@ namespace AbhaTop.API.Controllers
 
 
         [HttpDelete("{HeritageStayId:int}/media/{mediaId:int}")]
-        //[Authorize(Roles = "Admin,Employee")]
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> DeleteMedia(int HeritageStayId, int mediaId)
         {
             var media = await _photoRepo.GetByIdAsync(mediaId);

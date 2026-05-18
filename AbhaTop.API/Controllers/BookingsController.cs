@@ -99,7 +99,7 @@ namespace AbhaTop.API.Controllers
 
             var result = await _bookingRepo.BookDestinationAsync(booking, detail);
 
-            return CreatedAtAction(nameof(GetUserBookings), new { },
+            return CreatedAtAction(nameof(GetBookings), new { },
                 new BookingResponseDTO
                 {
                     BookingNumber = result.BookingNumber,
@@ -110,7 +110,7 @@ namespace AbhaTop.API.Controllers
                     StartDate = dto.StartDate,
                     EndDate = endDate,
                     TotalAmount = total,
-                    Status = "Pending",
+                    Status = BookingStatuses.Pending,
                     BookingDate = booking.BookingDate,
                     NoOfAdults = dto.NoOfAdults,
                     NoOfChildren = dto.NoOfChildren,
@@ -167,7 +167,7 @@ namespace AbhaTop.API.Controllers
 
             var result = await _bookingRepo.BookHeritageStayAsync(booking, detail);
 
-            return CreatedAtAction(nameof(GetUserBookings), new { },
+            return CreatedAtAction(nameof(GetBookings), new { },
                 new BookingResponseDTO
                 {
                     BookingNumber = result.BookingNumber,
@@ -178,7 +178,7 @@ namespace AbhaTop.API.Controllers
                     StartDate = dto.StartDate,
                     EndDate = dto.EndDate,
                     TotalAmount = total,
-                    Status = "Pending",
+                    Status = BookingStatuses.Pending,
                     BookingDate = booking.BookingDate,
                     NoOfAdults = dto.NoOfAdults,
                     NoOfChildren = dto.NoOfChildren,
@@ -234,76 +234,204 @@ namespace AbhaTop.API.Controllers
             });
         }
 
-        // ─── User Bookings ─────────────────────────────────────────────────
+        #region old get bookings endpoints
+        //// ─── User Bookings ─────────────────────────────────────────────────
 
-        [HttpGet("my-bookings")]
-        [Authorize(Roles = "Tourist")]
-        public async Task<IActionResult> GetUserBookings()
+        //[HttpGet("my-bookings")]
+        //[Authorize(Roles = "Tourist")]
+        //public async Task<IActionResult> GetUserBookings()
+        //{
+        //    var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        //    var bookings = await _bookingRepo.GetUserBookingsAsync(userId);
+        //    return Ok(bookings);
+        //}
+
+
+
+        //// ─── Get All Bookings (Admin/Employee) ─────────────────────────────────────
+
+        //[HttpGet("all")]
+        //[Authorize(Roles = "Admin,Employee")]
+        //public async Task<IActionResult> GetAllBookings([FromQuery] BookingQueryParameters parameters)
+        //{
+        //    var result = await _bookingRepo.GetAllWithDetailsAsync(parameters);
+
+        //    var mapped = result.Data.Select(b => new BookingAdminDTO
+        //    {
+        //        BookingNumber = b.BookingNumber,
+        //        UserId = b.UserId,
+        //        UserName = b.User?.FullName ?? "",
+        //        TotalAmount = b.TotalAmount,
+        //        BookingDate = b.BookingDate,
+        //        StartDate = b.StartDate,
+        //        EndDate = b.EndDate,
+        //        PaymentMethod = b.PaymentMethod,
+        //        Notes = b.Notes,
+        //        Status = b.Status,
+        //        DateCancelled = b.DateCanselled,
+        //        BookingDetails = b.BookingDetails.Select(d => new BookingDetailDTO
+        //        {
+        //            EntityId = d.EntityId,
+        //            EntityType = d.EntityType.ToString(),
+        //            PriceAtBooking = d.PriceAtBooking,
+        //            NoOfAdults = d.NoOfAdults,
+        //            NoOfChildren = d.NoOfChildren,
+        //            NoOfElderly = d.NoOfElderly
+        //        }).ToList()
+        //    });
+
+        //    return Ok(new
+        //    {
+        //        data = mapped,
+        //        result.TotalCount,
+        //        result.PageNumber,
+        //        result.PageSize
+        //    });
+        //}
+
+        ////─── Get All pending Bookings ─────────────────────────────────────
+
+        //[HttpGet("pending")]
+        //[Authorize(Roles = "Admin,Employee,TourGuide")]
+        //public async Task<IActionResult> GetPendingBookings([FromQuery] BaseQueryParameters parameters)
+        //{
+        //    var query = _context.Bookings
+        //        .Where(b => b.Status == "Pending")
+        //        .AsQueryable();
+
+        //    // لو TourGuide — بس اللي بتاعه
+        //    if (User.IsInRole("TourGuide"))
+        //    {
+        //        var guideUserId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        //        var guide = await _context.Guides
+        //            .FirstOrDefaultAsync(g => g.UserId == guideUserId);
+
+        //        if (guide == null)
+        //            return NotFound("Guide profile not found.");
+
+        //        query = query.Where(b => b.BookingDetails
+        //            .Any(d => d.GuideId == guide.GuideId));
+        //    }
+
+        //    var totalCount = await query.CountAsync();
+
+        //    var data = await query
+        //        .Include(b => b.BookingDetails)
+        //        .Include(b => b.User)
+        //        .OrderBy(b => b.BookingDate)
+        //        .Skip((parameters.PageNumber - 1) * parameters.PageSize)
+        //        .Take(parameters.PageSize)
+        //        .ToListAsync();
+
+        //    var mapped = data.Select(b => new BookingAdminDTO
+        //    {
+        //        BookingNumber = b.BookingNumber,
+        //        UserId = b.UserId,
+        //        UserName = b.User?.FullName ?? "",
+        //        TotalAmount = b.TotalAmount,
+        //        BookingDate = b.BookingDate,
+        //        StartDate = b.StartDate,
+        //        EndDate = b.EndDate,
+        //        PaymentMethod = b.PaymentMethod,
+        //        Notes = b.Notes,
+        //        Status = b.Status,
+        //        DateCancelled = b.DateCanselled,
+        //        BookingDetails = b.BookingDetails.Select(d => new BookingDetailDTO
+        //        {
+        //            EntityId = d.EntityId,
+        //            EntityType = d.EntityType.ToString(),
+        //            PriceAtBooking = d.PriceAtBooking,
+        //            NoOfAdults = d.NoOfAdults,
+        //            NoOfChildren = d.NoOfChildren,
+        //            NoOfElderly = d.NoOfElderly
+        //        }).ToList()
+        //    });
+
+        //    return Ok(new
+        //    {
+        //        data = mapped,
+        //        totalCount,
+        //        parameters.PageNumber,
+        //        parameters.PageSize
+        //    });
+        //}
+
+        ////─── Get All Bookings (TourGuide) ─────────────────────────────────────
+
+        //[HttpGet("my-guide-bookings")]
+        //[Authorize(Roles = "TourGuide")]
+        //public async Task<IActionResult> GetGuideBookings([FromQuery] BaseQueryParameters parameters)
+        //{
+        //    var guideUserId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
+        //    // جيبي الـ GuideId من الـ Guides table عن طريق الـ UserId
+        //    var guide = await _context.Guides
+        //        .FirstOrDefaultAsync(g => g.UserId == guideUserId);
+
+        //    if (guide == null)
+        //        return NotFound("Guide profile not found.");
+
+        //    var queryParams = new BookingQueryParameters
+        //    {
+        //        GuideId = guide.GuideId,
+        //        PageNumber = parameters.PageNumber,
+        //        PageSize = parameters.PageSize
+        //    };
+
+        //    var result = await _bookingRepo.GetAllWithDetailsAsync(queryParams);
+
+        //    var mapped = result.Data.Select(b => new BookingAdminDTO
+        //    {
+        //        BookingNumber = b.BookingNumber,
+        //        UserId = b.UserId,
+        //        UserName = b.User?.FullName ?? "",
+        //        TotalAmount = b.TotalAmount,
+        //        BookingDate = b.BookingDate,
+        //        StartDate = b.StartDate,
+        //        EndDate = b.EndDate,
+        //        PaymentMethod = b.PaymentMethod,
+        //        Notes = b.Notes,
+        //        Status = b.Status,
+        //        DateCancelled = b.DateCanselled,
+        //        BookingDetails = b.BookingDetails.Select(d => new BookingDetailDTO
+        //        {
+        //            EntityId = d.EntityId,
+        //            EntityType = d.EntityType.ToString(),
+        //            PriceAtBooking = d.PriceAtBooking,
+        //            NoOfAdults = d.NoOfAdults,
+        //            NoOfChildren = d.NoOfChildren,
+        //            NoOfElderly = d.NoOfElderly
+        //        }).ToList()
+        //    });
+
+        //    return Ok(new
+        //    {
+        //        data = mapped,
+        //        result.TotalCount,
+        //        result.PageNumber,
+        //        result.PageSize
+        //    });
+        //}
+        #endregion
+        [HttpGet]
+        [Authorize]
+        public async Task<IActionResult> GetBookings(
+            [FromQuery] BaseQueryParameters parameters,
+            [FromQuery] string? status = null)
         {
             var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var bookings = await _bookingRepo.GetUserBookingsAsync(userId);
-            return Ok(bookings);
-        }
 
+            var query = _context.Bookings.AsQueryable();
 
-
-        // ─── Get All Bookings (Admin/Employee) ─────────────────────────────────────
-
-        [HttpGet("all")]
-        [Authorize(Roles = "Admin,Employee")]
-        public async Task<IActionResult> GetAllBookings([FromQuery] BookingQueryParameters parameters)
-        {
-            var result = await _bookingRepo.GetAllWithDetailsAsync(parameters);
-
-            var mapped = result.Data.Select(b => new BookingAdminDTO
+            // ─── فلتر حسب الـ Role ─────────────────────────────────────
+            if (User.IsInRole("Tourist"))
             {
-                BookingNumber = b.BookingNumber,
-                UserId = b.UserId,
-                UserName = b.User?.FullName ?? "",
-                TotalAmount = b.TotalAmount,
-                BookingDate = b.BookingDate,
-                StartDate = b.StartDate,
-                EndDate = b.EndDate,
-                PaymentMethod = b.PaymentMethod,
-                Notes = b.Notes,
-                Status = b.Status,
-                DateCancelled = b.DateCanselled,
-                BookingDetails = b.BookingDetails.Select(d => new BookingDetailDTO
-                {
-                    EntityId = d.EntityId,
-                    EntityType = d.EntityType.ToString(),
-                    PriceAtBooking = d.PriceAtBooking,
-                    NoOfAdults = d.NoOfAdults,
-                    NoOfChildren = d.NoOfChildren,
-                    NoOfElderly = d.NoOfElderly
-                }).ToList()
-            });
-
-            return Ok(new
+                query = query.Where(b => b.UserId == userId);
+            }
+            else if (User.IsInRole("TourGuide"))
             {
-                data = mapped,
-                result.TotalCount,
-                result.PageNumber,
-                result.PageSize
-            });
-        }
-
-        //─── Get All pending Bookings ─────────────────────────────────────
-
-        [HttpGet("pending")]
-        [Authorize(Roles = "Admin,Employee,TourGuide")]
-        public async Task<IActionResult> GetPendingBookings([FromQuery] BaseQueryParameters parameters)
-        {
-            var query = _context.Bookings
-                .Where(b => b.Status == "Pending")
-                .AsQueryable();
-
-            // لو TourGuide — بس اللي بتاعه
-            if (User.IsInRole("TourGuide"))
-            {
-                var guideUserId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
                 var guide = await _context.Guides
-                    .FirstOrDefaultAsync(g => g.UserId == guideUserId);
+                    .FirstOrDefaultAsync(g => g.UserId == userId);
 
                 if (guide == null)
                     return NotFound("Guide profile not found.");
@@ -311,13 +439,18 @@ namespace AbhaTop.API.Controllers
                 query = query.Where(b => b.BookingDetails
                     .Any(d => d.GuideId == guide.GuideId));
             }
+            // Admin/Employee — بيشوف كل حاجة
+
+            // ─── فلتر الـ Status ───────────────────────────────────────
+            if (!string.IsNullOrEmpty(status))
+                query = query.Where(b => b.Status == status);
 
             var totalCount = await query.CountAsync();
 
             var data = await query
                 .Include(b => b.BookingDetails)
                 .Include(b => b.User)
-                .OrderBy(b => b.BookingDate)
+                .OrderByDescending(b => b.BookingDate)
                 .Skip((parameters.PageNumber - 1) * parameters.PageSize)
                 .Take(parameters.PageSize)
                 .ToListAsync();
@@ -354,67 +487,9 @@ namespace AbhaTop.API.Controllers
                 parameters.PageSize
             });
         }
-
-        //─── Get All Bookings (TourGuide) ─────────────────────────────────────
-
-        [HttpGet("my-guide-bookings")]
-        [Authorize(Roles = "TourGuide")]
-        public async Task<IActionResult> GetGuideBookings([FromQuery] BaseQueryParameters parameters)
-        {
-            var guideUserId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-
-            // جيبي الـ GuideId من الـ Guides table عن طريق الـ UserId
-            var guide = await _context.Guides
-                .FirstOrDefaultAsync(g => g.UserId == guideUserId);
-
-            if (guide == null)
-                return NotFound("Guide profile not found.");
-
-            var queryParams = new BookingQueryParameters
-            {
-                GuideId = guide.GuideId,
-                PageNumber = parameters.PageNumber,
-                PageSize = parameters.PageSize
-            };
-
-            var result = await _bookingRepo.GetAllWithDetailsAsync(queryParams);
-
-            var mapped = result.Data.Select(b => new BookingAdminDTO
-            {
-                BookingNumber = b.BookingNumber,
-                UserId = b.UserId,
-                UserName = b.User?.FullName ?? "",
-                TotalAmount = b.TotalAmount,
-                BookingDate = b.BookingDate,
-                StartDate = b.StartDate,
-                EndDate = b.EndDate,
-                PaymentMethod = b.PaymentMethod,
-                Notes = b.Notes,
-                Status = b.Status,
-                DateCancelled = b.DateCanselled,
-                BookingDetails = b.BookingDetails.Select(d => new BookingDetailDTO
-                {
-                    EntityId = d.EntityId,
-                    EntityType = d.EntityType.ToString(),
-                    PriceAtBooking = d.PriceAtBooking,
-                    NoOfAdults = d.NoOfAdults,
-                    NoOfChildren = d.NoOfChildren,
-                    NoOfElderly = d.NoOfElderly
-                }).ToList()
-            });
-
-            return Ok(new
-            {
-                data = mapped,
-                result.TotalCount,
-                result.PageNumber,
-                result.PageSize
-            });
-        }
-
         // ─── Update Status (Admin/Employee) ────────────────────────────────────────
 
-        [HttpPut("{id}/confirm")]
+        [HttpPatch("{id}/confirm")]
         [Authorize(Roles = "Admin,Employee,TourGuide")]
         public async Task<IActionResult> ConfirmBooking(int id)
         {
@@ -430,7 +505,7 @@ namespace AbhaTop.API.Controllers
                     return Forbid();
             }
 
-            if (booking.Status == "Confirmed")
+            if (booking.Status == BookingStatuses.Confirmed)
                 return BadRequest("Booking is already confirmed.");
 
             var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -441,11 +516,11 @@ namespace AbhaTop.API.Controllers
                 UserId = userId,
                 BookingId = booking.BookingNumber,
                 OldStatus = booking.Status,
-                NewStatus = "Confirmed",
+                NewStatus = BookingStatuses.Confirmed,
                 DateChange = DateOnly.FromDateTime(DateTime.Today)
             };
 
-            booking.Status = "Confirmed";
+            booking.Status = BookingStatuses.Confirmed;
             _bookingRepo.Update(booking);
             await _context.BookingStatuses.AddAsync(statusLog);
             await _context.SaveChangesAsync();
@@ -453,7 +528,7 @@ namespace AbhaTop.API.Controllers
             return Ok(new { message = "Booking confirmed successfully." });
         }
 
-        [HttpPut("{id}/complete")]
+        [HttpPatch("{id}/complete")]
         [Authorize(Roles = "Admin,Employee,TourGuide")]
         public async Task<IActionResult> CompleteBooking(int id)
         {
@@ -469,7 +544,7 @@ namespace AbhaTop.API.Controllers
                     return Forbid();
             }
 
-            if (booking.Status != "Confirmed")
+            if (booking.Status != BookingStatuses.Confirmed)
                 return BadRequest("Only confirmed bookings can be completed.");
 
             var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -479,11 +554,11 @@ namespace AbhaTop.API.Controllers
                 UserId = userId,
                 BookingId = booking.BookingNumber,
                 OldStatus = booking.Status,
-                NewStatus = "Completed",
+                NewStatus = BookingStatuses.Completed,
                 DateChange = DateOnly.FromDateTime(DateTime.Today)
             };
 
-            booking.Status = "Completed";
+            booking.Status = BookingStatuses.Completed;
             _bookingRepo.Update(booking);
             await _context.BookingStatuses.AddAsync(statusLog);
             await _context.SaveChangesAsync();
@@ -493,7 +568,7 @@ namespace AbhaTop.API.Controllers
 
         // ─── Cancel Booking (Tourist) ───────────────────────────────────────────────
 
-        [HttpPut("{id}/cancel")]
+        [HttpPatch("{id}/cancel")]
         [Authorize(Roles = "Tourist")]
         public async Task<IActionResult> CancelBooking(int id)
         {
@@ -506,10 +581,9 @@ namespace AbhaTop.API.Controllers
             if (booking.UserId != userId)
                 return Forbid();
 
-            if (booking.Status == "Cancelled")
+            if (booking.Status == BookingStatuses.Cancelled)
                 return BadRequest("Booking is already cancelled.");
-
-            if (booking.Status == "Completed")
+            if (booking.Status == BookingStatuses.Completed)
                 return BadRequest("Cannot cancel a completed booking.");
 
             var statusLog = new BookingStatus
@@ -517,11 +591,11 @@ namespace AbhaTop.API.Controllers
                 UserId = userId,
                 BookingId = booking.BookingNumber,
                 OldStatus = booking.Status,
-                NewStatus = "Cancelled",
+                NewStatus = BookingStatuses.Cancelled,
                 DateChange = DateOnly.FromDateTime(DateTime.Today)
             };
 
-            booking.Status = "Cancelled";
+            booking.Status = BookingStatuses.Cancelled;
             booking.DateCanselled = DateOnly.FromDateTime(DateTime.Today);
             _bookingRepo.Update(booking);
             await _context.BookingStatuses.AddAsync(statusLog);
