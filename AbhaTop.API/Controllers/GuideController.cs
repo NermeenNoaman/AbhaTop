@@ -97,14 +97,12 @@ namespace AbhaTop.API.Controllers
             if (!string.IsNullOrEmpty(dto.Tourismlicense)) guide.Tourismlicense = dto.Tourismlicense;
             if (!string.IsNullOrEmpty(dto.IDnumber)) guide.IDnumber = dto.IDnumber;
 
-            // معالجة الصور (بنرفع الصورة الجديدة بس لو اترفعت)
             if (dto.ProfilePhoto != null)
                 guide.ProfilePhoto = await _fileUpload.UploadImageAsync(dto.ProfilePhoto);
 
             if (dto.TourismlicensePDF != null)
                 guide.TourismlicensePDF = await _fileUpload.UploadImageAsync(dto.TourismlicensePDF);
 
-            // تحديث القوائم (Languages, Areas, Specializations)
             guide.LanguagesAr = dto.LanguagesAr != null ? string.Join(", ", dto.LanguagesAr) : guide.LanguagesAr;
             guide.LanguagesEn = dto.LanguagesEn != null ? string.Join(", ", dto.LanguagesEn) : guide.LanguagesEn;
             guide.CoverageAreaAr = dto.CoverageAreaAr != null ? string.Join(", ", dto.CoverageAreaAr) : guide.CoverageAreaAr;
@@ -128,7 +126,7 @@ namespace AbhaTop.API.Controllers
             {
                 return Ok(new
                 {
-                    isNewGuide = true, // علامة للفرونت إند إن ده مستخدم جديد
+                    isNewGuide = true, 
                     nameAr = "",
                     nameEn = "",
                     bioAr = "",
@@ -144,7 +142,6 @@ namespace AbhaTop.API.Controllers
                 });
             }
 
-            // لو موجود، بنرجع البيانات المخزنة عادي
             return Ok(new
             {
                 isNewGuide = false,
@@ -163,31 +160,6 @@ namespace AbhaTop.API.Controllers
                 SpecializationsAr = guide.SpecializationsAr?.Split(", ").ToList() ?? new List<string>(),
                 SpecializationsEn = guide.SpecializationsEn?.Split(", ").ToList() ?? new List<string>()
             });
-        }
-
-
-        // 3. دفع الاشتراك
-        [Authorize]
-        [HttpPost("pay-subscription")]
-        public async Task<IActionResult> PaySubscription()
-        {
-            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
-
-            // بنجيب سجل المرشد اللي مربوط باليوزر ده
-            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
-
-            // لو ملوش سجل خالص، أو السجل موجود بس البيانات الأساسية (زي الرخصة) لسه NULL
-            if (guide == null || string.IsNullOrEmpty(guide.Tourismlicense))
-            {
-                return BadRequest(new { Message = "لا يمكنك الدفع قبل إكمال بياناتك ورفع الرخصة أولاً!" });
-            }
-
-            // لو البيانات موجودة، سجل الدفع عادي
-            guide.StartSubscription = DateOnly.FromDateTime(DateTime.Now);
-            guide.SubscriptionExpiry = DateOnly.FromDateTime(DateTime.Now.AddYears(1));
-
-            await _context.SaveChangesAsync();
-            return Ok(new { Message = "تم استلام الدفع بنجاح، بياناتك الآن مكتملة وبانتظار تفعيل الإدارة." });
         }
 
         // 4. جلب البروفايل الذكي (مع استبعاد المحذوفين للعامة)

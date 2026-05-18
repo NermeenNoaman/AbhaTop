@@ -2,6 +2,7 @@
 using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Infrastructure.Data;
 using AbhaTop.Infrastructure.Hubs;
+using AbhaTop.Infrastructure.Services; 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
@@ -17,14 +18,17 @@ namespace AbhaTop.API.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly IHubContext<ChatHub> _hubContext;
+        private readonly IEmailService _emailService; // 👈 1. حقن خدمة الإيميل
 
-        public ChatController(ApplicationDbContext context, IHubContext<ChatHub> hubContext)
+        public ChatController(ApplicationDbContext context, IHubContext<ChatHub> hubContext, IEmailService emailService)
         {
             _context = context;
             _hubContext = hubContext;
+            _emailService = emailService; // 👈 2. تعيين خدمة الإيميل
         }
 
         // 1. إنشاء غرفة (استخدام الـ UserId المباشر)
+        // 1. إنشاء غرفة (تعديل ذكي لمنع تعارض الـ Foreign Key)
         [HttpPost("rooms")]
         [Authorize(Roles = "Tourist")]
         public async Task<IActionResult> CreateRoom([FromBody] CreateRoomRequest request)
@@ -33,17 +37,33 @@ namespace AbhaTop.API.Controllers
             if (string.IsNullOrEmpty(touristIdString)) return Unauthorized();
 
             int touristId = int.Parse(touristIdString);
+            int targetUserId = request.GuideId; // القيمة الافتراضية المبعوتة
 
-            // بنفترض إن request.GuideId هو الـ UserId المباشر للمرشد
+            // 💡 خطوة التأمين السحرية:
+            // بنشيك لو الرقم المبعوت ده هو الـ GuideId في جدول الـ Guides، بنجيب الـ UserId المربوط بيه فوراً
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.GuideId == request.GuideId || g.UserId == request.GuideId);
+
+            if (guide != null)
+            {
+                // بنثبت الـ UserId الحقيقي للمرشد عشان الداتابيز ما تضربش Foreign Key
+                targetUserId = guide.UserId;
+            }
+            else
+            {
+                // لو مفيش مرشد بالرقم ده خالص في الجدولين، بنرجع NotFound بدل ما الداتابيز تضرب كراش
+                return NotFound("عذراً، لم يتم العثور على حساب المرشد المطلوب.");
+            }
+
+            // الآن نبحث عن الغرفة أو نكريتها باستخدام الـ UserId الحقيقي المضمون 100%
             var existingRoom = await _context.ChatRooms
-                .FirstOrDefaultAsync(r => r.TouristId == touristId && r.GuideId == request.GuideId);
+                .FirstOrDefaultAsync(r => r.TouristId == touristId && r.GuideId == targetUserId);
 
             if (existingRoom != null) return Ok(existingRoom);
 
             var newRoom = new ChatRoom
             {
                 TouristId = touristId,
-                GuideId = request.GuideId,
+                GuideId = targetUserId, // 🔐 متوافق تماماً مع الـ Foreign Key الخاص بجدول المستخدمين
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -53,8 +73,8 @@ namespace AbhaTop.API.Controllers
             return Ok(newRoom);
         }
 
-        // 2. إرسال رسالة
-        [Authorize(Roles = "Tourist,TourGuide")]
+        // 2. إرسال رسالة وتنبيه الطرف الآخر بالإيميل فوراً
+        [Authorize(Roles = "Tourist,TourGuide,ApprovedGuide")]
         [HttpPost("messages")]
         public async Task<IActionResult> SendMessage([FromBody] SendMessageDTO messageDto)
         {
@@ -62,7 +82,12 @@ namespace AbhaTop.API.Controllers
             if (string.IsNullOrEmpty(userIdString)) return Unauthorized();
             int userId = int.Parse(userIdString);
 
-            var room = await _context.ChatRooms.FindAsync(messageDto.RoomId);
+            // جلب الغرفة مع بيانات السائح والمرشد لمعرفة الطرف المستلم وإيميله
+            var room = await _context.ChatRooms
+                .Include(r => r.Tourist)
+                .Include(r => r.Guide)
+                .FirstOrDefaultAsync(r => r.Id == messageDto.RoomId);
+
             if (room == null) return NotFound();
 
             var newMessage = new Message
@@ -76,8 +101,48 @@ namespace AbhaTop.API.Controllers
             _context.Messages.Add(newMessage);
             await _context.SaveChangesAsync();
 
+            // إرسال الرسالة فوري عبر الـ SignalR
             await _hubContext.Clients.Group(messageDto.RoomId.ToString())
                              .SendAsync("ReceiveMessage", userId, messageDto.MessageBody);
+
+            // 💡 3. التعديل السحري: إرسال إيميل تنبيهي تلقائي للطرف الآخر
+            try
+            {
+                // تحديد من هو المرسل ومن هو المستلم
+                var senderUser = userId == room.TouristId ? room.Tourist : room.Guide;
+                var receiverUser = userId == room.TouristId ? room.Guide : room.Tourist;
+
+                if (receiverUser != null && !string.IsNullOrEmpty(receiverUser.Email))
+                {
+                    string mailSubject = "💬 رسالة جديدة في المحادثة - منصة أبها توب";
+                    string mailBody = $@"
+                        <div style='direction: rtl; font-family: Arial, sans-serif; padding: 20px; border: 1px solid #ddd; max-width: 600px; margin: auto;'>
+                            <div style='text-align: center; margin-bottom: 20px;'>
+                                <h2 style='color: #4F46E5; margin: 5px 0;'>لديك رسالة جديدة غير مقروءة فر الشات! ✉️</h2>
+                            </div>
+                            
+                            <p>مرحباً <b>{receiverUser.FullName}</b>،</p>
+                            <p>لقد أرسل لك <b>{senderUser.FullName}</b> رسالة جديدة داخل غرف المحادثة في منصة أبها توب.</p>
+                            
+                            <div style='background: #f8f9fa; padding: 15px; border-radius: 8px; margin: 20px 0; border: 1px solid #e5e7eb; font-style: italic; color: #555;'>
+                                "" {messageDto.MessageBody} ""
+                            </div>
+
+                            <div style='text-align: center; margin: 25px 0;'>
+                                <a href='https://abhatoptou.com/' style='background-color: #4F46E5; color: white; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;'>اضغط هنا للانتقال للمحادثة والرد فوراً 💬</a>
+                            </div>
+                            
+                            <p style='text-align: center; color: #888; font-size: 12px; margin-top: 25px;'>إشعارات منصة أبها توب</p>
+                        </div>";
+
+                    // طيران الإيميل في الخلفية دون تعطيل عملية إرسال الرسالة
+                    _ = _emailService.SendEmailAsync(receiverUser.Email, mailSubject, mailBody);
+                }
+            }
+            catch (Exception)
+            {
+                // عمل Catch لتفادي أي عطل في السيرفر لو إيميل المرسل إليه غير صحيح، لضمان استمرار الشات
+            }
 
             return Ok(new MessageDTO { SenderId = userId, MessageBody = newMessage.MessageBody, SentAt = newMessage.SentAt });
         }
@@ -90,7 +155,6 @@ namespace AbhaTop.API.Controllers
             if (string.IsNullOrEmpty(userIdString)) return Unauthorized();
             int userId = int.Parse(userIdString);
 
-            // بنجيب الرسائل بناءً على إن الـ id هو roomId فعلاً
             var messages = await _context.Messages
                 .Where(m => m.RoomId == id)
                 .OrderBy(m => m.SentAt)
@@ -121,7 +185,6 @@ namespace AbhaTop.API.Controllers
                 .Select(r => new
                 {
                     RoomId = r.Id,
-                    // بنرجع الـ GuideId كـ UserId زي ما كان شغال أول مرة
                     GuideId = r.GuideId,
                     OtherPartyName = r.TouristId == userId ? r.Guide.FullName : r.Tourist.FullName,
                     CreatedAt = r.CreatedAt
@@ -133,7 +196,7 @@ namespace AbhaTop.API.Controllers
 
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize(Roles = "Admin,Employee")] // التأكد إن الموظف أو الآدمن بس اللي يدخل
+    [Authorize(Roles = "Admin,Employee")]
     public class AdminChatController : ControllerBase
     {
         private readonly ApplicationDbContext _context;
@@ -143,7 +206,6 @@ namespace AbhaTop.API.Controllers
             _context = context;
         }
 
-        // 1. عرض كل الغرف الموجودة في السيستم
         [HttpGet("all-rooms")]
         public async Task<IActionResult> GetAllRooms()
         {
@@ -166,7 +228,6 @@ namespace AbhaTop.API.Controllers
             return Ok(rooms);
         }
 
-        // 2. عرض رسايل غرفة معينة (للقراءة فقط)
         [HttpGet("room-messages/{roomId}")]
         public async Task<IActionResult> GetRoomMessagesForAdmin(int roomId)
         {
@@ -182,14 +243,14 @@ namespace AbhaTop.API.Controllers
                     SenderName = _context.Users.Where(u => u.Id == m.SenderId).Select(u => u.FullName).FirstOrDefault(),
                     MessageBody = m.MessageBody,
                     SentAt = m.SentAt,
-                    // 👈 السطر السحري هنا: بنحدد هل اللي بعت هو السائح بتاع الغرفة دي ولا لأ
                     IsTourist = (m.SenderId == room.TouristId)
                 }).ToListAsync();
 
             return Ok(messages);
         }
     }
-        public class CreateRoomRequest
+
+    public class CreateRoomRequest
     {
         public int GuideId { get; set; }
     }

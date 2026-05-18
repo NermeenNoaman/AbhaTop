@@ -59,7 +59,6 @@ namespace AbhaTop.Infrastructure.Repositories
             await _context.SaveChangesAsync();
         }
 
-        // Implementation of the new UpdateItemQuantityAsync method
         public async Task UpdateItemQuantityAsync(int cartItemId, int newQuantity)
         {
             var item = await _context.CartItems.FindAsync(cartItemId);
@@ -70,7 +69,6 @@ namespace AbhaTop.Infrastructure.Repositories
             }
             else if (item != null && newQuantity <= 0)
             {
-                // Optional: If quantity is 0, we can remove the item
                 _context.CartItems.Remove(item);
                 await _context.SaveChangesAsync();
             }
@@ -96,71 +94,129 @@ namespace AbhaTop.Infrastructure.Repositories
             }
         }
 
+        // 💡 دالة الـ Checkout المحدثة بالكامل بدون تكرار وبدون استخدام حقل UnitPrice الناقص
         public async Task<int> CheckoutAsync(int userId, string paymentMethod)
         {
-            // 1. Get the cart with its items and ensure it's not empty
+            // 1. جلب منتجات السلة الحالية للعميل
             var cart = await GetCartByUserIdAsync(userId);
             if (cart == null || !cart.CartItems.Any())
+            {
                 throw new Exception("Cart is empty");
-
-            // 2. Fetch system settings to get the VAT percentage
-            var settings = await _context.SystemSettings.FirstOrDefaultAsync();
-
-            // Use VatPercentage from the SystemSetting table and divide by 100
-            // Default to 15% (0.15m) if settings are not found in the database
-            decimal vatRate = (settings?.VatPercentage ?? 15m) / 100m;
-
-            // 3. Financial calculations (Commission is excluded as it's for tour guides only)
-            decimal totalBase = cart.CartItems.Sum(i => i.Quantity * i.UnitPrice);
-            decimal totalVat = totalBase * vatRate;
-            decimal grandTotal = totalBase + totalVat;
-
-            // 4. Create the Order entity
-            var order = new Order
-            {
-                UserId = userId,
-                Status = "Pending",
-                PaymentStatus = "Unpaid",
-                PaymentMethod = paymentMethod,
-                TotalBase = totalBase,
-                TotalVat = totalVat,
-                TotalInsurance = 0, // Commission is zero for souvenir shop orders
-                GrandTotal = grandTotal,
-
-                // Map CartItems to OrderItems
-                OrderItems = cart.CartItems.Select(ci => new OrderItem
-                {
-                    EntityType = ci.EntityType,
-                    EntityId = ci.EntityId,
-                    FinalPrice = ci.UnitPrice * ci.Quantity
-                    // DurationInHours is not applicable for souvenirs and remains null
-                }).ToList()
-            };
-
-            // 5. Update Stock in Souvenirs table (for products only)
-            foreach (var cartItem in cart.CartItems)
-            {
-                if (cartItem.EntityType == "Product")
-                {
-                    var product = await _context.Souvenirs.FindAsync(cartItem.EntityId);
-                    if (product != null)
-                    {
-                        if (product.Stock < cartItem.Quantity)
-                            throw new Exception($"Sorry, the product {product.TitleEn} is out of stock!");
-
-                        product.Stock -= cartItem.Quantity;
-                    }
-                }
             }
 
-            // 6. Save the order to the database and clear the user's cart
-            await _context.Orders.AddAsync(order);
-            _context.CartItems.RemoveRange(cart.CartItems);
+            // حساب الحسابات المالية
+            decimal totalBase = cart.CartItems.Sum(i => i.Quantity * i.UnitPrice);
 
-            await _context.SaveChangesAsync();
+            var settings = await _context.SystemSettings.FirstOrDefaultAsync();
+            decimal vatPercentage = settings?.VatPercentage ?? 15m;
+            decimal totalVat = totalBase * (vatPercentage / 100m);
+            decimal grandTotal = totalBase + totalVat;
 
-            // Return the generated OrderNumber (Primary Key)
-            return order.OrderNumber;
+            // 💡 أولاً: قبل ما نعدل الأوردر، لازم نرجع الـ Stock القديم اللي كان محجوز للأوردر ده (لو موجود)
+            // عشان لو العميل غير الكميات في السلة ورجع داس Checkout تاني، ما نخصمش فوق الخصم القديم!
+            var existingPendingOrder = await _context.Orders
+                .Include(o => o.OrderItems)
+                .FirstOrDefaultAsync(o => o.UserId == userId
+                                       && o.Status == "Pending"
+                                       && o.PaymentStatus != "Paid"
+                                       && o.CreatedAt != null);
+
+            if (existingPendingOrder != null)
+            {
+                // إرجاع المخزن مؤقتاً للكميات القديمة قبل تطبيق الحسبة الجديدة
+                foreach (var orderItem in existingPendingOrder.OrderItems)
+                {
+                    if (orderItem.EntityType == "Product")
+                    {
+                        var product = await _context.Souvenirs.FindAsync(orderItem.EntityId);
+                        if (product != null)
+                        {
+                            product.Stock += orderItem.Quantity;
+                        }
+                    }
+                }
+
+                // تحديث البيانات الأساسية للأوردر المعلق الحالي
+                existingPendingOrder.TotalBase = totalBase;
+                existingPendingOrder.TotalVat = totalVat;
+                existingPendingOrder.GrandTotal = grandTotal;
+                existingPendingOrder.PaymentMethod = paymentMethod;
+                existingPendingOrder.CreatedAt = DateTime.Now; // ريست لمهلة الـ 30 دقيقة
+
+                // مسح تفاصيل المنتجات القديمة
+                _context.OrderItems.RemoveRange(existingPendingOrder.OrderItems);
+
+                // إضافة المنتجات الجديدة بالكميات المحدثة
+                foreach (var item in cart.CartItems)
+                {
+                    existingPendingOrder.OrderItems.Add(new OrderItem
+                    {
+                        EntityId = item.EntityId,
+                        EntityType = item.EntityType,
+                        Quantity = item.Quantity,
+                        FinalPrice = item.UnitPrice * item.Quantity
+                    });
+
+                    // 💡 خصم الكمية الجديدة من المخزن (حجز فوري)
+                    if (item.EntityType == "Product")
+                    {
+                        var product = await _context.Souvenirs.FindAsync(item.EntityId);
+                        if (product != null)
+                        {
+                            if (product.Stock < item.Quantity)
+                                throw new Exception($"عذراً، المنتج {product.TitleAr} لم يعد متوفراً بالكمية المطلوبة!");
+
+                            product.Stock -= item.Quantity;
+                        }
+                    }
+                }
+
+                await _context.SaveChangesAsync();
+                return existingPendingOrder.OrderNumber;
+            }
+            else
+            {
+                // إنشاء أوردر جديد تماماً لو مكنش فيه أوردر معلق
+                var newOrder = new Order
+                {
+                    UserId = userId,
+                    Status = "Pending",
+                    PaymentStatus = "Pending",
+                    PaymentMethod = paymentMethod,
+                    TotalBase = totalBase,
+                    TotalVat = totalVat,
+                    GrandTotal = grandTotal,
+                    CreatedAt = DateTime.Now
+                };
+
+                foreach (var item in cart.CartItems)
+                {
+                    newOrder.OrderItems.Add(new OrderItem
+                    {
+                        EntityId = item.EntityId,
+                        EntityType = item.EntityType,
+                        Quantity = item.Quantity,
+                        FinalPrice = item.UnitPrice * item.Quantity
+                    });
+
+                    // 💡 خصم الكمية من المخزن فوراً للأوردر الجديد
+                    if (item.EntityType == "Product")
+                    {
+                        var product = await _context.Souvenirs.FindAsync(item.EntityId);
+                        if (product != null)
+                        {
+                            if (product.Stock < item.Quantity)
+                                throw new Exception($"عذراً، المنتج {product.TitleAr} لم يعد متوفراً بالكمية المطلوبة!");
+
+                            product.Stock -= item.Quantity;
+                        }
+                    }
+                }
+
+                _context.Orders.Add(newOrder);
+                await _context.SaveChangesAsync();
+                return newOrder.OrderNumber;
+            }
         }
     }
 }
