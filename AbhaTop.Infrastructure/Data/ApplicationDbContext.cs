@@ -80,7 +80,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .HasConversion<string>()
                 .HasMaxLength(50);
             entity.Property(e => e.GuideId).HasColumnName("GuideID");
-            
+
             entity.Property(e => e.PriceAtBooking).HasColumnType("decimal(9, 2)");
 
             entity.HasOne(d => d.BookingNumberNavigation)
@@ -90,7 +90,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .HasConstraintName("FK_BookingDetails_Bookings");
 
             entity.HasOne(d => d.Guide)
-                .WithMany(g => g.BookingDetails) 
+                .WithMany(g => g.BookingDetails)
                 .HasForeignKey(d => d.GuideId)
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.ClientSetNull)
@@ -174,7 +174,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .HasMaxLength(500)
                 .HasColumnName("description");
             entity.Property(e => e.EntityId).HasColumnName("EntityID");
-            
+
             entity.Property(e => e.Title)
                  .HasMaxLength(50)
                  .HasColumnName("title");
@@ -255,13 +255,13 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
 
         modelBuilder.Entity<Invoice>(entity =>
         {
-            entity.ToTable("Invoice"); 
+            entity.ToTable("Invoice");
 
             entity.Property(e => e.Id)
             .ValueGeneratedOnAdd()
             .HasColumnName("id");
-            entity.Property(e => e.OrderId).HasColumnName("OrderId"); 
-            entity.Property(e => e.BookingId).HasColumnName("BookingId"); 
+            entity.Property(e => e.OrderId).HasColumnName("OrderId");
+            entity.Property(e => e.BookingId).HasColumnName("BookingId");
 
             entity.HasOne(d => d.Order)
                 .WithMany(p => p.Invoices)
@@ -353,7 +353,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .OnDelete(DeleteBehavior.ClientSetNull);
 
             entity.Property(e => e.Token).HasMaxLength(100);
-            
+
             // ✅ الـ Configuration الجديد اللي بيحل الـ Exception للمحفظة والـ Worker
             entity.Property(e => e.ExpiresAt).HasColumnType("datetime");
         });
@@ -449,6 +449,5 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
 
     private void OnModelCreatingPartial(ModelBuilder modelBuilder)
     {
-        throw new NotImplementedException();
     }
 }
