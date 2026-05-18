@@ -74,7 +74,13 @@ namespace AbhaTop.Infrastructure.Repositories
                 PageSize = parameters.PageSize
             };
         }
+        public async Task<Destination?> GetByIdAsyncWithGuide(int id)
+        {
+            return await _context.Destinations
+                .Include(d => d.Guide)
+                .FirstOrDefaultAsync(d => d.Id == id && !d.IsDeleted);
+        }
 
-        
+
     }
 }

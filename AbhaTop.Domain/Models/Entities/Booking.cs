@@ -40,4 +40,9 @@ public partial class Booking
     public virtual ICollection<Review> Reviews { get; set; } = new List<Review>();
 
     public virtual ApplicationUser User { get; set; } = null!;
+
+
+    // ✅ جديد
+    public virtual ReviewToken? ReviewToken { get; set; }
+    public virtual ICollection<BookingReminder> BookingReminders { get; set; } = new List<BookingReminder>();
 }

@@ -46,6 +46,11 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
     public virtual DbSet<OrderItem> OrderItems { get; set; }
     public virtual DbSet<RefreshToken> RefreshToken { get; set; }
     public virtual DbSet<Review> Reviews { get; set; }
+
+    public virtual DbSet<ReviewToken> ReviewTokens { get; set; }
+
+    public virtual DbSet<BookingReminder> BookingReminders { get; set; }
+
     public virtual DbSet<Souvenir> Souvenirs { get; set; }
     public virtual DbSet<SystemSetting> SystemSettings { get; set; }
     public virtual DbSet<TourPhoto> TourPhotos { get; set; }
@@ -173,15 +178,22 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         modelBuilder.Entity<EntitiesPhoto>(entity =>
         {
             entity.Property(e => e.Id).HasColumnName("id");
-            entity.Property(e => e.Description).HasMaxLength(500).HasColumnName("description");
+            entity.Property(e => e.Description)
+                
+                .HasMaxLength(500)
+                .HasColumnName("description");
             entity.Property(e => e.EntityId).HasColumnName("EntityID");
-            entity.Property(e => e.EntityType).HasMaxLength(100);
+            
             entity.Property(e => e.Title)
                  .HasMaxLength(50)
                  .HasColumnName("title");
             entity.Property(e => e.MediaType)
                 .HasConversion<string>()
                 .HasMaxLength(10);
+            entity.Property(e => e.EntityType)
+                .HasConversion<string>()
+                .HasMaxLength(50);
+
         });
 
         modelBuilder.Entity<Equipment>(entity =>
@@ -333,9 +345,14 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         modelBuilder.Entity<Review>(entity =>
         {
             entity.Property(e => e.Id).HasColumnName("id");
-            entity.Property(e => e.EntityId).HasColumnName("EntityID");
-            entity.Property(e => e.EntityType).HasMaxLength(100);
-            entity.Property(e => e.Rate).HasColumnType("decimal(1, 0)").HasColumnName("rate");
+            entity.Property(e => e.Rate)
+                .HasColumnType("decimal(2, 1)")
+                .HasColumnName("rate");
+            // ✅ جديد
+            entity.Property(e => e.GuideRate)
+                .HasColumnType("decimal(2, 1)")
+                .IsRequired(false);
+            entity.Property(e => e.CreatedAt);
             entity.Property(e => e.ReviewText).HasColumnName("reviewText");
             entity.Property(e => e.UserId).HasColumnName("userID");
 
@@ -348,6 +365,34 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .HasForeignKey(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Reviews_User");
+        });
+
+        modelBuilder.Entity<ReviewToken>(entity =>
+        {
+            entity.HasOne(d => d.BookingNumberNavigation)
+                .WithOne(p => p.ReviewToken)
+                .HasForeignKey<ReviewToken>(d => d.BookingNumber)
+                .OnDelete(DeleteBehavior.ClientSetNull);
+
+            entity.Property(e => e.Token).HasMaxLength(100);
+            entity.Property(e => e.ExpiresAt).HasColumnType("datetime");
+        });
+
+        modelBuilder.Entity<BookingReminder>(entity =>
+        {
+            entity.HasOne(d => d.BookingNumberNavigation)
+                .WithMany(p => p.BookingReminders)
+                .HasForeignKey(d => d.BookingNumber)
+                .OnDelete(DeleteBehavior.ClientSetNull);
+
+            entity.Property(e => e.ReminderType)
+                .HasConversion<string>()
+                .HasMaxLength(20);
+
+            entity.Property(e => e.SentAt).HasColumnType("datetime");
+
+            // ✅ منع تكرار نفس الـ Reminder لنفس الحجز
+            entity.HasIndex(e => new { e.BookingNumber, e.ReminderType }).IsUnique();
         });
 
         modelBuilder.Entity<Souvenir>(entity =>
