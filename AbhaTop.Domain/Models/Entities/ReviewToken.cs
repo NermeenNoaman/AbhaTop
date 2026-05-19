@@ -11,7 +11,7 @@ namespace AbhaTop.Domain.Models.Entities
         public int Id { get; set; }
         public int BookingNumber { get; set; }
         public string Token { get; set; } = Guid.NewGuid().ToString();
-        public DateOnly ExpiresAt { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        public DateTime ExpiresAt { get; set; } = DateTime.UtcNow.AddDays(5);
         public bool IsUsed { get; set; } = false;
 
         public virtual Booking BookingNumberNavigation { get; set; } = null!;

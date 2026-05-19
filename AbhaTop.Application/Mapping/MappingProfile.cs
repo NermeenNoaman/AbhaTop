@@ -83,6 +83,20 @@ namespace AbhaTop.Application.Mapping
             CreateMap<CreateSouvenirDto, Souvenir>()
                 .ForMember(dest => dest.MainImage, opt => opt.Ignore());
 
+            CreateMap<Review, ReviewResponseDto>();
+
+            CreateMap<ReviewToken, ReviewInvitationDto>()
+                .ForMember(dest => dest.BookingNumber,
+                    opt => opt.MapFrom(src => src.BookingNumber))
+                .ForMember(dest => dest.IsExpired,
+                    opt => opt.MapFrom(src => src.ExpiresAt < DateTime.UtcNow))
+                .ForMember(dest => dest.IsUsed,
+                    opt => opt.MapFrom(src => src.IsUsed))
+                .ForMember(dest => dest.DestinationName,
+                    opt => opt.Ignore())   // هنملاها يدوي في الـ Service
+                .ForMember(dest => dest.HasGuide,
+                    opt => opt.Ignore());  // هنملاها يدوي في الـ Service
+
         }
     }
 }

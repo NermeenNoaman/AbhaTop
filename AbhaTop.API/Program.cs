@@ -4,8 +4,10 @@ using AbhaTop.Domain.Models;
 using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Infrastructure.Data;
 using AbhaTop.Infrastructure.Hubs;
+using AbhaTop.Infrastructure.Jobs;
 using AbhaTop.Infrastructure.Repositories;
 using AbhaTop.Infrastructure.Services;
+using Hangfire;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +19,13 @@ var builder = WebApplication.CreateBuilder(args);
 
 // 1. Database Configuration
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+
+// ✅ AddHangfire الأول، وبعدين AddHangfireServer
+builder.Services.AddHangfire(config =>
+    config.UseSqlServerStorage(connectionString));
+builder.Services.AddHangfireServer();
+
+
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(connectionString,
     sqlServerOptionsAction: sqlOptions =>
@@ -108,6 +117,9 @@ builder.Services.Configure<CloudinarySettings>(builder.Configuration.GetSection(
 builder.Services.AddScoped<IFileUploadService, FileUploadService>();
 builder.Services.AddScoped<ITourPhotoRepository, TourPhotoRepository>();
 builder.Services.AddScoped<IBookingRepository, BookingRepository>();
+builder.Services.AddScoped<IReviewRepository, ReviewRepository>();
+builder.Services.AddScoped<IReminderRepository, ReminderRepository>();
+builder.Services.AddScoped<BookingReminderJob>();
 
 // 5. SignalR & CORS Configuration
 builder.Services.AddSignalR();
@@ -174,6 +186,16 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapHub<ChatHub>("/chatHub");
 
+// Hangfire Dashboard & Jobs
+app.UseHangfireDashboard("/hangfire");
+
+using (var scope = app.Services.CreateScope())
+{
+    RecurringJob.AddOrUpdate<BookingReminderJob>(
+        "booking-reminder-job",
+        job => job.ExecuteAsync(),
+        Cron.Daily);
+}
 // 7. Data Seeding
 using (var scope = app.Services.CreateScope())
 {
