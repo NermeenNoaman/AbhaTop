@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -25,7 +25,6 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
     {
     }
 
-
     public virtual DbSet<Booking> Bookings { get; set; }
     public virtual DbSet<BookingDetail> BookingDetails { get; set; }
     public virtual DbSet<BookingStatus> BookingStatuses { get; set; }
@@ -35,8 +34,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
     public virtual DbSet<Destination> Destinations { get; set; }
     public virtual DbSet<EntitiesPhoto> EntitiesPhotos { get; set; }
     public virtual DbSet<Equipment> Equipments { get; set; }
-
-
+    public virtual DbSet<WithdrawalRequest> WithdrawalRequests { get; set; }
     public virtual DbSet<Festival> Festivals { get; set; }
     public virtual DbSet<Guide> Guides { get; set; }
     public virtual DbSet<HeritageStay> HeritageStays { get; set; }
@@ -46,11 +44,8 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
     public virtual DbSet<OrderItem> OrderItems { get; set; }
     public virtual DbSet<RefreshToken> RefreshToken { get; set; }
     public virtual DbSet<Review> Reviews { get; set; }
-
     public virtual DbSet<ReviewToken> ReviewTokens { get; set; }
-
     public virtual DbSet<BookingReminder> BookingReminders { get; set; }
-
     public virtual DbSet<Souvenir> Souvenirs { get; set; }
     public virtual DbSet<SystemSetting> SystemSettings { get; set; }
     public virtual DbSet<TourPhoto> TourPhotos { get; set; }
@@ -61,8 +56,6 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-
-        
 
         modelBuilder.Entity<Booking>(entity =>
         {
@@ -87,7 +80,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .HasConversion<string>()
                 .HasMaxLength(50);
             entity.Property(e => e.GuideId).HasColumnName("GuideID");
-            
+
             entity.Property(e => e.PriceAtBooking).HasColumnType("decimal(9, 2)");
 
             entity.HasOne(d => d.BookingNumberNavigation)
@@ -96,9 +89,8 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_BookingDetails_Bookings");
 
-            // ✅ ربط صريح بالـ navigation property
             entity.HasOne(d => d.Guide)
-                .WithMany(g => g.BookingDetails) // ✅ حدد الـ collection صراحةً
+                .WithMany(g => g.BookingDetails)
                 .HasForeignKey(d => d.GuideId)
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.ClientSetNull)
@@ -179,11 +171,10 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         {
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.Description)
-                
                 .HasMaxLength(500)
                 .HasColumnName("description");
             entity.Property(e => e.EntityId).HasColumnName("EntityID");
-            
+
             entity.Property(e => e.Title)
                  .HasMaxLength(50)
                  .HasColumnName("title");
@@ -193,7 +184,6 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
             entity.Property(e => e.EntityType)
                 .HasConversion<string>()
                 .HasMaxLength(50);
-
         });
 
         modelBuilder.Entity<Equipment>(entity =>
@@ -210,7 +200,6 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
             entity.Property(e => e.UsingTypeEn).HasMaxLength(50);
         });
 
-       
         modelBuilder.Entity<Festival>(entity =>
         {
             entity.Property(e => e.Id).HasColumnName("id");
@@ -253,8 +242,6 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .HasConstraintName("FK_Guides_User");
         });
 
-        
-
         modelBuilder.Entity<HeritageStay>(entity =>
         {
             entity.ToTable("Heritage Stays");
@@ -268,13 +255,13 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
 
         modelBuilder.Entity<Invoice>(entity =>
         {
-            entity.ToTable("Invoice"); 
+            entity.ToTable("Invoice");
 
             entity.Property(e => e.Id)
             .ValueGeneratedOnAdd()
             .HasColumnName("id");
-            entity.Property(e => e.OrderId).HasColumnName("OrderId"); // استخدام العمود الحقيقي
-            entity.Property(e => e.BookingId).HasColumnName("BookingId"); // استخدام العمود الحقيقي
+            entity.Property(e => e.OrderId).HasColumnName("OrderId");
+            entity.Property(e => e.BookingId).HasColumnName("BookingId");
 
             entity.HasOne(d => d.Order)
                 .WithMany(p => p.Invoices)
@@ -286,7 +273,6 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .HasForeignKey(d => d.BookingId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
-
 
         modelBuilder.Entity<Order>(entity =>
         {
@@ -305,13 +291,6 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .HasForeignKey(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Orders_User");
-        });
-
-        modelBuilder.Entity<TourPhoto>(entity =>
-        {
-            entity.Property(e => e.MediaType)
-                .HasConversion<string>()
-                .HasMaxLength(10);
         });
 
         modelBuilder.Entity<OrderItem>(entity =>
@@ -348,7 +327,6 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
             entity.Property(e => e.Rate)
                 .HasColumnType("decimal(2, 1)")
                 .HasColumnName("rate");
-            // ✅ جديد
             entity.Property(e => e.GuideRate)
                 .HasColumnType("decimal(2, 1)")
                 .IsRequired(false);
@@ -375,6 +353,8 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .OnDelete(DeleteBehavior.ClientSetNull);
 
             entity.Property(e => e.Token).HasMaxLength(100);
+
+            // ✅ الـ Configuration الجديد اللي بيحل الـ Exception للمحفظة والـ Worker
             entity.Property(e => e.ExpiresAt).HasColumnType("datetime");
         });
 
@@ -390,8 +370,6 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
                 .HasMaxLength(20);
 
             entity.Property(e => e.SentAt).HasColumnType("datetime");
-
-            // ✅ منع تكرار نفس الـ Reminder لنفس الحجز
             entity.HasIndex(e => new { e.BookingNumber, e.ReminderType }).IsUnique();
         });
 
@@ -419,6 +397,10 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         {
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.GuideId).HasColumnName("GuideID");
+            entity.Property(e => e.MediaType)
+                .HasConversion<string>()
+                .HasMaxLength(10);
+
             entity.HasOne(d => d.Guide).WithMany(p => p.TourPhotos)
                 .HasForeignKey(d => d.GuideId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
@@ -465,5 +447,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
         OnModelCreatingPartial(modelBuilder);
     }
 
-    partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
+    private void OnModelCreatingPartial(ModelBuilder modelBuilder)
+    {
+    }
 }
