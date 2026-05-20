@@ -65,9 +65,7 @@ namespace AbhaTop.API.Controllers
             if (!isAvailable)
                 return Conflict("Destination is already booked for the selected dates.");
 
-            // احسب السعر
-            int days = endDate.DayNumber - dto.StartDate.DayNumber;
-            decimal total = destination.Price * days;
+            decimal total = destination.Price ;
 
             // عمل الـ Booking
             var booking = new Booking
@@ -487,6 +485,53 @@ namespace AbhaTop.API.Controllers
                 parameters.PageSize
             });
         }
+
+        [HttpGet("status-history")]
+        [Authorize]
+        public async Task<IActionResult> GetBookingStatusHistory([FromQuery] int? bookingId)
+        {
+            var query = _context.BookingStatuses.AsQueryable();
+
+            // فلتر بالـ bookingId لو بعتيه
+            if (bookingId.HasValue)
+                query = query.Where(s => s.BookingId == bookingId.Value);
+
+            // Tourist يشوف بتاعه بس
+            if (User.IsInRole("Tourist"))
+            {
+                var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                query = query.Where(s => s.Booking.UserId == userId);
+            }
+
+            // TourGuide يشوف بتاعه بس
+            if (User.IsInRole("TourGuide"))
+            {
+                var guideUserId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                var guide = await _context.Guides
+                    .FirstOrDefaultAsync(g => g.UserId == guideUserId);
+
+                if (guide == null)
+                    return NotFound("Guide profile not found.");
+
+                query = query.Where(s => s.Booking.BookingDetails
+                    .Any(d => d.GuideId == guide.GuideId));
+            }
+
+            var history = await query
+                .OrderBy(s => s.BookingId)
+                .ThenBy(s => s.DateChange)
+                .Select(s => new
+                {
+                    s.BookingId,
+                    s.OldStatus,
+                    s.NewStatus,
+                    s.DateChange,
+                    ChangedBy = s.User.FullName
+                })
+                .ToListAsync();
+
+            return Ok(history);
+        }
         // ─── Update Status (Admin/Employee) ────────────────────────────────────────
 
         [HttpPatch("{id}/confirm")]
@@ -527,6 +572,7 @@ namespace AbhaTop.API.Controllers
 
             return Ok(new { message = "Booking confirmed successfully." });
         }
+
 
         [HttpPatch("{id}/complete")]
         [Authorize(Roles = "Admin,Employee,TourGuide")]

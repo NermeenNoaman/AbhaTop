@@ -22,7 +22,7 @@ public class BookingReminderJob
 
     public async Task ExecuteAsync()
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime(DateTime.Now);
         await SendTripRemindersAsync(today);
         await SendReviewRequestsAsync(today);
     }
@@ -31,6 +31,8 @@ public class BookingReminderJob
     private async Task SendTripRemindersAsync(DateOnly today)
     {
         var bookings = await _reminderRepo.GetBookingsNeedingRemindersAsync(today);
+
+        Console.WriteLine($"[ReminderJob] Today: {today}, Bookings found: {bookings.Count}");
 
         foreach (var booking in bookings)
         {
@@ -53,7 +55,9 @@ public class BookingReminderJob
 
             var daysText = daysLeft == 2 ? "يومين" : "يوم واحد";
 
-            // ─── إيميل للـ Tourist ────────────────────────────────
+            // ─── إيميل للـ Tourist ───────────────────────────────
+            Console.WriteLine($"[ReviewRequest] User Email: '{booking.User?.Email}', FullName: '{booking.User?.FullName}'");
+
             if (!string.IsNullOrEmpty(booking.User?.Email))
             {
                 await _emailService.SendEmailAsync(
@@ -161,6 +165,7 @@ public class BookingReminderJob
     private async Task SendReviewRequestsAsync(DateOnly today)
     {
         var bookings = await _reminderRepo.GetBookingsNeedingReviewRequestAsync(today);
+        Console.WriteLine($"[ReviewRequest] Today: {today}, Bookings found: {bookings.Count}");
 
         foreach (var booking in bookings)
         {
@@ -175,58 +180,75 @@ public class BookingReminderJob
             await _reviewRepo.AddTokenAsync(token);
             await _reviewRepo.SaveChangesAsync();
 
-            var reviewLink = $"https://yourapp.com/review/{token.Token}";
+            var reviewLink = $"https://localhost:7024/api/reviews";
 
             // ─── إيميل للـ Tourist ────────────────────────────────
             if (!string.IsNullOrEmpty(booking.User?.Email))
             {
-                await _emailService.SendEmailAsync(
-                    booking.User.Email,
-                    $"⭐ قيّم تجربتك في رحلة رقم #{booking.BookingNumber} - منصة أبها توب",
-                    $@"
-                    <div style='direction: rtl; font-family: Arial, sans-serif; padding: 20px; 
-                                border: 1px solid #ddd; max-width: 600px; margin: auto;'>
-                        <h2 style='color: #F59E0B; text-align: center;'>
-                            شاركنا رأيك في رحلتك! ⭐
-                        </h2>
-                        <p>مرحباً <b>{booking.User.FullName}</b>، 
-                           نتمنى تكون استمتعت برحلتك معنا.</p>
+                try
+                {
+                    Console.WriteLine($"SENDING REVIEW EMAIL TO: {booking.User.Email}");
 
-                        <div style='background: #f8f9fa; padding: 15px; border-radius: 8px; 
-                                    margin: 20px 0; border: 1px solid #e5e7eb;'>
-                            <h3 style='color: #374151; margin-top: 0; 
-                                       border-bottom: 1px solid #eee; padding-bottom: 8px;'>
-                                تفاصيل الرحلة:
-                            </h3>
-                            <p style='margin: 8px 0;'>
-                                <b>رقم الحجز:</b> #{booking.BookingNumber}
+                    await _emailService.SendEmailAsync(
+                        booking.User.Email,
+                        $"⭐ قيّم تجربتك في رحلة رقم #{booking.BookingNumber} - منصة أبها توب",
+                        $@"
+                        <div style='direction:ltr; font-family:Arial, sans-serif; padding:20px; border:1px solid #e5e7eb; border-radius:12px; max-width:600px; margin:auto; background:#ffffff;'>
+
+                            <h2 style='color:#F59E0B; text-align:center;'>
+                                Thank You for Traveling with AbhaTop ✨
+                            </h2>
+
+                            <p>Hello <b>{booking.User.FullName}</b>,</p>
+
+                            <p>
+                                We hope you had an amazing experience on your recent trip with us! 🌍
                             </p>
-                            <p style='margin: 8px 0;'>
-                                <b>تاريخ الرحلة:</b> {booking.StartDate:yyyy-MM-dd}
+
+                            <p>
+                                Your feedback means a lot and helps us improve our services and create even better experiences for future travelers.
                             </p>
-                        </div>
 
-                        <div style='text-align: center; margin: 25px 0;'>
-                            <a href='{reviewLink}' 
-                               style='background: #F59E0B; color: white; padding: 12px 30px; 
-                                      text-decoration: none; border-radius: 8px; font-size: 16px;'>
-                                قيّم تجربتك الآن
-                            </a>
-                        </div>
+                            <div style='background:#f9fafb; padding:15px; border-radius:10px; margin:20px 0; border:1px solid #e5e7eb;'>
+                                <p><b>Booking Number:</b> #{booking.BookingNumber}</p>
+                                <p><b>Trip Date:</b> {booking.StartDate:yyyy-MM-dd}</p>
+                            </div>
 
-                        <div style='background: #fffbeb; padding: 15px; border-radius: 8px; 
-                                    border: 1px solid #fef3c7; text-align: center;'>
-                            <p style='margin: 0; color: #b45309;'>
-                                ⚠️ الرابط صالح لمدة 5 أيام فقط
+                            <div style='text-align:center; margin:30px 0;'>
+                                <a href='{reviewLink}'
+                                    style='background:#F59E0B; color:white; padding:14px 32px;
+                                            text-decoration:none; border-radius:8px;
+                                            font-size:16px; font-weight:bold;'>
+                                    Leave a Review ⭐
+                                </a>
+                            </div>
+
+                            <div style='background:#fffbeb; padding:15px; border-radius:10px;
+                                        border:1px solid #fde68a; text-align:center;'>
+                                <p style='margin:0; color:#92400e;'>
+                                    ⏳ This review link will expire in 5 days.
+                                </p>
+                            </div>
+
+                            <p style='margin-top:25px;'>
+                                Thank you for choosing <b>AbhaTop</b>. We look forward to seeing you again on your next adventure! 💛
                             </p>
-                        </div>
 
-                        <p style='text-align: center; color: #888; 
-                                  font-size: 12px; margin-top: 25px;'>
-                            إدارة منصة أبها توب
-                        </p>
-                    </div>"
-                );
+                            <p style='margin-top:30px;'>
+                                Best Regards,<br>
+                                <b>AbhaTop Team</b>
+                            </p>
+
+                        </div>
+                        "
+                    );
+
+                    Console.WriteLine("REVIEW EMAIL SENT SUCCESSFULLY");
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"REVIEW EMAIL ERROR: {ex.Message}");
+                }
             }
 
             // ─── سجل الـ Reminder ─────────────────────────────────
