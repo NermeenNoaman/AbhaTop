@@ -51,6 +51,7 @@ namespace AbhaTop.API.Controllers
                 UserName = dto.PhoneNumber,
                 PhoneNumber = dto.PhoneNumber,
                 PhoneNumberConfirmed = true,
+                Email = dto.email,
                 EmailConfirmed = true
             };
 
