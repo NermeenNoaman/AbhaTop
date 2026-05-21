@@ -218,6 +218,39 @@ namespace AbhaTop.Infrastructure.Migrations
                     b.ToTable("BookingDetails");
                 });
 
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.BookingReminder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BookingNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReminderType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<bool>("SentToGuide")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("SentToTourist")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingNumber", "ReminderType")
+                        .IsUnique();
+
+                    b.ToTable("BookingReminders");
+                });
+
             modelBuilder.Entity("AbhaTop.Domain.Models.Entities.BookingStatus", b =>
                 {
                     b.Property<int>("Id")
@@ -427,8 +460,8 @@ namespace AbhaTop.Infrastructure.Migrations
 
                     b.Property<string>("EntityType")
                         .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("nvarchar(10)");
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
@@ -729,38 +762,42 @@ namespace AbhaTop.Infrastructure.Migrations
             modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Invoice", b =>
                 {
                     b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasColumnName("id");
 
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("BookingId")
+                        .HasColumnType("int")
+                        .HasColumnName("BookingId");
+
                     b.Property<decimal?>("InsuranceAmount")
-                        .HasColumnType("decimal(9, 2)");
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("InvoiceType")
                         .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .HasColumnName("invoiceType");
+                        .HasColumnType("nvarchar(max)");
 
-                    b.Property<int>("ProcessId")
+                    b.Property<int?>("OrderId")
                         .HasColumnType("int")
-                        .HasColumnName("processID");
+                        .HasColumnName("OrderId");
 
                     b.Property<string>("ProcessType")
                         .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<decimal>("Subtotal")
-                        .HasColumnType("decimal(9, 2)")
-                        .HasColumnName("subtotal");
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal?>("VatAmount")
-                        .HasColumnType("decimal(9, 2)")
-                        .HasColumnName("vatAmount");
+                        .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProcessId");
+                    b.HasIndex("BookingId");
+
+                    b.HasIndex("OrderId");
 
                     b.ToTable("Invoice", (string)null);
                 });
@@ -801,6 +838,9 @@ namespace AbhaTop.Infrastructure.Migrations
                         .HasColumnName("orderNumber");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("OrderNumber"));
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<decimal>("GrandTotal")
                         .HasColumnType("decimal(9, 2)")
@@ -874,6 +914,9 @@ namespace AbhaTop.Infrastructure.Migrations
                         .HasColumnType("int")
                         .HasColumnName("orderNumber");
 
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("OrderNumber");
@@ -925,17 +968,14 @@ namespace AbhaTop.Infrastructure.Migrations
                     b.Property<int>("BookingNumber")
                         .HasColumnType("int");
 
-                    b.Property<int>("EntityId")
-                        .HasColumnType("int")
-                        .HasColumnName("EntityID");
+                    b.Property<DateOnly>("CreatedAt")
+                        .HasColumnType("date");
 
-                    b.Property<string>("EntityType")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
+                    b.Property<decimal?>("GuideRate")
+                        .HasColumnType("decimal(2, 1)");
 
                     b.Property<decimal>("Rate")
-                        .HasColumnType("decimal(1, 0)")
+                        .HasColumnType("decimal(2, 1)")
                         .HasColumnName("rate");
 
                     b.Property<string>("ReviewText")
@@ -954,6 +994,36 @@ namespace AbhaTop.Infrastructure.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("Reviews");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.ReviewToken", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BookingNumber")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime");
+
+                    b.Property<bool>("IsUsed")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingNumber")
+                        .IsUnique();
+
+                    b.ToTable("ReviewTokens");
                 });
 
             modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Souvenir", b =>
@@ -1311,6 +1381,16 @@ namespace AbhaTop.Infrastructure.Migrations
                     b.Navigation("Guide");
                 });
 
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.BookingReminder", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.Entities.Booking", "BookingNumberNavigation")
+                        .WithMany("BookingReminders")
+                        .HasForeignKey("BookingNumber")
+                        .IsRequired();
+
+                    b.Navigation("BookingNumberNavigation");
+                });
+
             modelBuilder.Entity("AbhaTop.Domain.Models.Entities.BookingStatus", b =>
                 {
                     b.HasOne("AbhaTop.Domain.Models.Entities.Booking", "Booking")
@@ -1395,21 +1475,19 @@ namespace AbhaTop.Infrastructure.Migrations
 
             modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Invoice", b =>
                 {
-                    b.HasOne("AbhaTop.Domain.Models.Entities.Booking", "Process")
+                    b.HasOne("AbhaTop.Domain.Models.Entities.Booking", "Booking")
                         .WithMany("Invoices")
-                        .HasForeignKey("ProcessId")
-                        .IsRequired()
-                        .HasConstraintName("FK_Invoice_Bookings");
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
-                    b.HasOne("AbhaTop.Domain.Models.Entities.Order", "ProcessNavigation")
+                    b.HasOne("AbhaTop.Domain.Models.Entities.Order", "Order")
                         .WithMany("Invoices")
-                        .HasForeignKey("ProcessId")
-                        .IsRequired()
-                        .HasConstraintName("FK_Invoice_Orders");
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
-                    b.Navigation("Process");
+                    b.Navigation("Booking");
 
-                    b.Navigation("ProcessNavigation");
+                    b.Navigation("Order");
                 });
 
             modelBuilder.Entity("AbhaTop.Domain.Models.Entities.Message", b =>
@@ -1473,6 +1551,16 @@ namespace AbhaTop.Infrastructure.Migrations
                     b.Navigation("BookingNumberNavigation");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AbhaTop.Domain.Models.Entities.ReviewToken", b =>
+                {
+                    b.HasOne("AbhaTop.Domain.Models.Entities.Booking", "BookingNumberNavigation")
+                        .WithOne("ReviewToken")
+                        .HasForeignKey("AbhaTop.Domain.Models.Entities.ReviewToken", "BookingNumber")
+                        .IsRequired();
+
+                    b.Navigation("BookingNumberNavigation");
                 });
 
             modelBuilder.Entity("AbhaTop.Domain.Models.Entities.TourPhoto", b =>
@@ -1586,9 +1674,13 @@ namespace AbhaTop.Infrastructure.Migrations
                 {
                     b.Navigation("BookingDetails");
 
+                    b.Navigation("BookingReminders");
+
                     b.Navigation("BookingStatuses");
 
                     b.Navigation("Invoices");
+
+                    b.Navigation("ReviewToken");
 
                     b.Navigation("Reviews");
                 });

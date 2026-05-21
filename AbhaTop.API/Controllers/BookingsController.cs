@@ -445,6 +445,7 @@ namespace AbhaTop.API.Controllers
             return Ok(new { message = "Booking confirmed successfully." });
         }
 
+
         [HttpPatch("{id}/complete")]
         [Authorize(Roles = "Admin,Employee,TourGuide,Tourist")]
         public async Task<IActionResult> CompleteBooking(int id)
