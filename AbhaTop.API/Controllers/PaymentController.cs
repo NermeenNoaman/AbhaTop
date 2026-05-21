@@ -91,7 +91,7 @@ namespace AbhaTop.API.Controllers
             return Ok(result);
         }
 
-        // Phase 2: Verify Payment Status & Send Tailored Confirmation Emails
+        // Phase 2: Verify Payment Status & Keep Trip Status as "Pending" until verified completion
         [HttpGet("verify/{paymentId}")]
         public async Task<IActionResult> VerifyPayment(string paymentId)
         {
@@ -150,7 +150,8 @@ namespace AbhaTop.API.Controllers
 
                             if (booking == null) return NotFound("Booking not found");
 
-                            booking.Status = "Completed";
+                            // 🔥 CRITICAL LIFECYCLE FIX: Keep status as "Pending" (Paid & active, awaiting fulfillment)
+                            booking.Status = "Pending";
 
                             _context.Invoices.Add(new Invoice
                             {
@@ -166,14 +167,14 @@ namespace AbhaTop.API.Controllers
                             {
                                 UserId = userId,
                                 BookingId = referenceId,
-                                OldStatus = "Pending",
-                                NewStatus = "Completed",
+                                OldStatus = "None",
+                                NewStatus = "Pending",
                                 DateChange = DateOnly.FromDateTime(DateTime.Now)
                             });
 
                             await _context.SaveChangesAsync();
 
-                            // 💡 الفصل الاحترافي والذكي للإيميلات بناءً على نوع الحجز (Destination أم HeritageStay)
+                            // 💡 Tailored E-mail configurations remain fully functional below
                             if (!string.IsNullOrEmpty(currentUser.Email))
                             {
                                 var firstDetail = booking.BookingDetails.FirstOrDefault();
@@ -182,7 +183,6 @@ namespace AbhaTop.API.Controllers
 
                                 if (firstDetail != null && firstDetail.EntityType == BookingEntityType.Destination)
                                 {
-                                    // 🧳 الحالة الأولى: حجز وجهة سياحية / رحلة مع مرشد
                                     var destination = await _context.Destinations.Include(d => d.Guide).FirstOrDefaultAsync(d => d.Id == firstDetail.EntityId);
                                     string destTitle = destination != null ? destination.TitleAr : "رحلتك السياحية";
                                     string guideName = destination?.Guide != null ? destination.Guide.NameAr : "المرشد المعتمد للمجموعة";
@@ -195,10 +195,8 @@ namespace AbhaTop.API.Controllers
                                                 <h2 style='color: #0284c7; margin: 5px 0;'>ربط الأحزمة وتجهيز الشنط! 🎒✈️</h2>
                                                 <p style='color: #64748b; font-size: 14px; margin: 5px 0;'>تمت عملية الدفع بنجاح ورحلتك القادمة أصبحت مؤكدة</p>
                                             </div>
-                                            
                                             <p style='font-size: 16px;'>مرحباً يا <b>{currentUser.FullName}</b>،</p>
                                             <p style='color: #334155; line-height: 1.6;'>يسعدنا جداً اختيارك لمنصة أبها توب السياحية لتنظيم يومك. لقد قمنا بتأكيد حجز مقعدك في الجولة السياحية المميزة <b>({destTitle})</b>، وإليك تفاصيل انطلاق جمرك المغامرة:</p>
-                                            
                                             <div style='background: #f0f9ff; padding: 18px; border-radius: 12px; margin: 20px 0; border: 1px solid #bae6fd;'>
                                                 <h3 style='color: #0369a1; margin-top: 0; border-bottom: 1px solid #bae6fd; padding-bottom: 8px; font-size: 16px;'>🗺️ تفاصيل الرحلة البرية والسياحية:</h3>
                                                 <p style='margin: 8px 0;'><b>رقم الحجز المرجعي:</b> #{booking.BookingNumber}</p>
@@ -210,17 +208,14 @@ namespace AbhaTop.API.Controllers
                                                 <hr style='border: none; border-top: 1px solid #bae6fd; margin: 12px 0;' />
                                                 <p style='font-size: 18px; color: #0369a1; margin: 0; font-weight: bold;'>💰 الإجمالي الكلي المدفوع: {booking.TotalAmount} ريال سعودي</p>
                                             </div>
-
                                             <div style='background: #f0fdf4; padding: 15px; border-radius: 10px; border: 1px solid #bbf7d0; text-align: center;'>
                                                 <p style='margin: 0; color: #166534; font-weight: bold;'>💡 نصيحة أبها توب: يرجى التواجد في نقطة التجمع قبل الانطلاق بنصف ساعة، والتواصل مع الكابتن عبر الشات لأي استفسارات إضافية.</p>
                                             </div>
-                                            
                                             <p style='text-align: center; color: #94a3b8; font-size: 11px; margin-top: 25px;'>رحلة سعيدة نتمناها لك - فريق دعم أبها توب</p>
                                         </div>";
                                 }
                                 else if (firstDetail != null && firstDetail.EntityType == BookingEntityType.HeritageStay)
                                 {
-                                    // 🏡 الحالة الثانية: حجز نُزل ريفي تراثي
                                     var heritageStay = await _context.HeritageStays.FirstOrDefaultAsync(h => h.Id == firstDetail.EntityId);
                                     string stayTitle = heritageStay != null ? heritageStay.TitleAr : "النزل الريفي التراثي";
                                     string stayLocation = heritageStay != null ? heritageStay.LocationAr : "عسير";
@@ -230,13 +225,11 @@ namespace AbhaTop.API.Controllers
                                     mailBody = $@"
                                         <div style='direction: rtl; font-family: Arial, sans-serif; padding: 25px; border: 1px solid #e2e8f0; max-width: 600px; margin: auto; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); background-color: #ffffff;'>
                                             <div style='text-align: center; margin-bottom: 20px; border-bottom: 3px solid #22c55e; padding-bottom: 15px;'>
-                                                <h2 style='color: #16a34a; margin: 5px 0;'>الاسترخاء والهدوء بانتظارك! 🏡🌿</h2>
+                                                <h2 style='color: #22c55e; margin: 5px 0;'>الاسترخاء والهدوء بانتظارك! 🏡🌿</h2>
                                                 <p style='color: #64748b; font-size: 14px; margin: 5px 0;'>تم تأكيد عملية الدفع وتأمين حجز النُزل بالكامل لكم</p>
                                             </div>
-                                            
                                             <p style='font-size: 16px;'>مرحباً يا <b>{currentUser.FullName}</b>،</p>
                                             <p style='color: #334155; line-height: 1.6;'>نشكرك على إتمام الدفع الإلكتروني. يسعدنا تأكيد إقامتك الاسترخائية الساحرة في قلب الطبيعة التراثية لنُزل <b>({stayTitle})</b>. جهزنا لكم الأجواء لتستمتعوا بعبق الماضي الجميل:</p>
-                                            
                                             <div style='background: #f0fdf4; padding: 18px; border-radius: 12px; margin: 20px 0; border: 1px solid #bbf7d0;'>
                                                 <h3 style='color: #166534; margin-top: 0; border-bottom: 1px solid #bbf7d0; padding-bottom: 8px; font-size: 16px;'>📋 تفاصيل الإقامة الفندقية والتراثية:</h3>
                                                 <p style='margin: 8px 0;'><b>رقم الحجز المرجعي للطلب:</b> #{booking.BookingNumber}</p>
@@ -248,11 +241,9 @@ namespace AbhaTop.API.Controllers
                                                 <hr style='border: none; border-top: 1px solid #bbf7d0; margin: 12px 0;' />
                                                 <p style='font-size: 18px; color: #166534; margin: 0; font-weight: bold;'>💰 الإجمالي الكلي المسدد: {booking.TotalAmount} ريال سعودي</p>
                                             </div>
-
                                             <div style='background: #fffbeb; padding: 15px; border-radius: 10px; border: 1px solid #fef3c7; text-align: center;'>
-                                                <p style='margin: 0; color: #b45309; font-weight: bold;'>⚠️ ملاحظة هامة: الحفاظ على الطابع التراثي والممتلكات داخل النزل رغبة مشتركة، نتمنى لكم قضاء أوقات دافئة ومليئة بالراحة والسلام.</p>
+                                                <p style='margin: 0; color: #b45309; font-weight: bold;'>⚠️ ملاحظة هامة: الحفاظ على الطابع التراثي والممتلكات داخل النزل رغبة مشتركة، نتمنى لكم قضاء أوقات دافئة ومليئة بالراحة السلام.</p>
                                             </div>
-                                            
                                             <p style='text-align: center; color: #94a3b8; font-size: 11px; margin-top: 25px;'>إقامة سعيدة وموفقة - فريق منصة أبها توب</p>
                                         </div>";
                                 }
