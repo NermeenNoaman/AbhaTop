@@ -52,7 +52,8 @@ namespace AbhaTop.API.Controllers
                 PhoneNumber = dto.PhoneNumber,
                 PhoneNumberConfirmed = true,
                 Email = dto.email,
-                EmailConfirmed = true
+                EmailConfirmed = true,
+                CreatedAt = DateTime.UtcNow
             };
 
             var result = await _userManager.CreateAsync(user, dto.Password);
@@ -75,6 +76,7 @@ namespace AbhaTop.API.Controllers
                     RefreshTokenExpiry = DateTime.UtcNow.AddDays(30),
                     FullName = user.FullName,
                     PhoneNumber = user.PhoneNumber
+                    
                 });
             }
             else

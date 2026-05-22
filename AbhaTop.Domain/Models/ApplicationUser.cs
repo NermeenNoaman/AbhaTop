@@ -7,7 +7,8 @@ namespace AbhaTop.Domain.Models
     {
         public string FullName { get; set; } = string.Empty;
 
-        
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
         public virtual ICollection<BookingStatus> BookingStatuses { get; set; } = new List<BookingStatus>();
 
         public virtual ICollection<Booking> Bookings { get; set; } = new List<Booking>();

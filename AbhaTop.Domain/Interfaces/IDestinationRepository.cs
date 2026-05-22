@@ -14,7 +14,5 @@ namespace AbhaTop.Domain.Interfaces
         Task<PagedResult<Destination>> GetAllAsync(DestinationQueryParameters parameters);
         Task<Destination?> GetByIdAsyncWithGuide(int id);
 
-
-
     }
 }
