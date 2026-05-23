@@ -229,6 +229,7 @@ namespace AbhaTop.API.Controllers
             });
         }
 
+       
         // ─── Get Bookings (DYNAMIC MAPPING FOR BOTH DESTINATION & PROPERTY TITLES) ───────────────────────────
 
         [HttpGet]
@@ -476,7 +477,7 @@ namespace AbhaTop.API.Controllers
         // ─── Cancel Booking (Tourist Role Only) ─────────────────────────────────────
 
         [HttpPatch("{id}/cancel")]
-        [Authorize(Roles = "Tourist")]
+        [Authorize]
         public async Task<IActionResult> CancelBooking(int id)
         {
             var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -488,11 +489,34 @@ namespace AbhaTop.API.Controllers
             if (booking == null)
                 return NotFound("Booking not found.");
 
-            if (booking.UserId != userId)
-                return Forbid("You can only cancel your own bookings.");
+            // ─── صلاحيات الوصول ─────────────────────────────
+            if (User.IsInRole("Tourist"))
+            {
+                if (booking.UserId != userId)
+                    return Forbid();
+            }
+            else if (User.IsInRole("TourGuide"))
+            {
+                var guide = await _context.Guides
+                    .FirstOrDefaultAsync(g => g.UserId == userId);
+
+                if (guide == null)
+                    return NotFound("Guide profile not found.");
+
+                var hasAccess = booking.BookingDetails
+                    .Any(d => d.GuideId == guide.GuideId);
+
+                if (!hasAccess)
+                    return Forbid();
+            }
+
+            // Admin & Employee ليهم صلاحية كاملة
 
             if (booking.Status == BookingStatuses.Cancelled)
                 return BadRequest("Booking is already cancelled.");
+
+            if (booking.Status == BookingStatuses.Completed)
+                return BadRequest("Cannot cancel a completed booking.");
 
             var statusLog = new BookingStatus
             {
@@ -505,7 +529,9 @@ namespace AbhaTop.API.Controllers
 
             booking.Status = BookingStatuses.Cancelled;
             booking.DateCanselled = DateOnly.FromDateTime(DateTime.Today);
+
             _bookingRepo.Update(booking);
+
             await _context.BookingStatuses.AddAsync(statusLog);
             await _context.SaveChangesAsync();
 
