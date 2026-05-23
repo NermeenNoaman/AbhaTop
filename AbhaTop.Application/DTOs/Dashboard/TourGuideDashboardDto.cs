@@ -24,6 +24,9 @@ public class TourGuideDashboardDto
     public decimal EarningsThisMonth { get; set; }
     public decimal WalletBalance { get; set; }
     public decimal PendingBalance { get; set; }
+    public DateOnly? SubscriptionExpiry { get; set; }
+    public bool IsSubscriptionActive { get; set; }
+    public bool IsSubscriptionExpiringSoon { get; set; } // خلال 30 يوم
 
     // === التقييم ===
     public double AverageGuideRate { get; set; }

@@ -22,5 +22,7 @@ namespace AbhaTop.Application.DTOs.Auth
 
         [Required(ErrorMessage = "Account type is required.")]
         public string AccountType { get; set; }
+        [Required(ErrorMessage = "Creation date is required.")]
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 }

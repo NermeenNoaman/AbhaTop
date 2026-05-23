@@ -20,7 +20,7 @@ public class DashboardController(IDashboardService dashboardService) : Controlle
     }
 
     [HttpGet("employee")]
-    [Authorize(Roles = "Admin,Employee")]
+    [Authorize(Roles = "Employee")]
     public async Task<IActionResult> GetEmployeeDashboard()
     {
         var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);

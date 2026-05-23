@@ -36,7 +36,7 @@ public class DashboardService(
 
         // --- Bookings ---
         var bookings = await context.Bookings.ToListAsync();
-        var completedBookings = bookings.Where(b => b.Status == "Completed").ToList();
+        var completedBookings = bookings.Where(b => b.Status == BookingStatuses.Completed).ToList();
 
         var revenueThisMonth = completedBookings
             .Where(b => b.BookingDate >= DateOnly.FromDateTime(startOfMonth))
@@ -157,13 +157,7 @@ public class DashboardService(
                 };
         }
 
-        // --- Most Booked Festival ---
-        // ⚠️ Festival مش في BookingEntityType حالياً
-        // لو ضفتيه لاحقاً اتعمل زي HeritageStay
-        // دلوقتي بنجيبه من عدد الـ tickets (لو عندك جدول منفصل)
-        // أو نخليها null مؤقتاً
-        TopBookedEntityDto? mostBookedFestival = null;
-
+        
         // --- System Alerts ---
         var systemAlerts = new List<SystemSettingAlertDto>();
         var systemSetting = await context.SystemSettings.FirstOrDefaultAsync();
@@ -232,8 +226,8 @@ public class DashboardService(
             NewUsersLastMonth = newUsersLastMonth,
 
             TotalBookings = bookings.Count,
-            ActiveBookings = bookings.Count(b => b.Status == "Active"),
-            CancelledBookings = bookings.Count(b => b.Status == "Cancelled"),
+            ActiveBookings = bookings.Count(b => b.Status == BookingStatuses.Confirmed),
+            CancelledBookings = bookings.Count(b => b.Status == BookingStatuses.Cancelled),
             CompletedBookings = completedBookings.Count,
 
             TotalOrders = orders.Count,
@@ -255,7 +249,6 @@ public class DashboardService(
 
             TopDestinations = topDestinations,
             TopTourGuides = topGuides,
-            MostBookedFestival = mostBookedFestival,
             MostBookedHeritageStay = mostBookedHeritage,
 
             SystemAlerts = systemAlerts,
@@ -289,7 +282,7 @@ public class DashboardService(
             .Where(b => b.Status == "Pending"
                      || (b.StartDate >= todayOnly
                       && b.StartDate <= next7DaysOnly
-                      && b.Status == "Active"))
+                      && b.Status == "Confirmed"))
             .OrderBy(b => b.StartDate)
             .Take(10)
             .Select(b => new AttentionBookingDto
@@ -347,15 +340,14 @@ public class DashboardService(
             TotalEquipments = await context.Equipments.CountAsync(e => !e.IsDeleted),
 
             TotalBookings = bookings.Count,
-            ActiveBookings = bookings.Count(b => b.Status == "Active"),
-            CancelledBookings = bookings.Count(b => b.Status == "Cancelled"),
-            CompletedBookings = bookings.Count(b => b.Status == "Completed"),
-            PendingBookings = bookings.Count(b => b.Status == "Pending"),
+            ActiveBookings = bookings.Count(b => b.Status == BookingStatuses.Confirmed),
+            CancelledBookings = bookings.Count(b => b.Status == BookingStatuses.Cancelled),
+            CompletedBookings = bookings.Count(b => b.Status == BookingStatuses.Completed),
+            PendingBookings = bookings.Count(b => b.Status == BookingStatuses.Pending),
             UpcomingBookingsNext7Days = bookings.Count(b =>
                                             b.StartDate >= todayOnly &&
                                             b.StartDate <= next7DaysOnly &&
-                                            b.Status == "Active"),
-
+                                            b.Status == BookingStatuses.Confirmed),
             TotalTourists = tourists.Count,
             TotalTourGuides = tourGuides.Count,
             PendingTourGuides = pendingGuides.Count,
@@ -385,16 +377,22 @@ public class DashboardService(
         var now = DateTime.UtcNow;
         var todayOnly = DateOnly.FromDateTime(now);
         var startOfMonth = new DateTime(now.Year, now.Month, 1);
+        var in30Days = DateOnly.FromDateTime(now.AddDays(30));
+
 
         // --- Profile Completion ---
         var missingFields = new List<string>();
         if (string.IsNullOrEmpty(guide.ProfilePhoto)) missingFields.Add("Profile Photo");
-        if (string.IsNullOrEmpty(guide.SpecializationsEn)) missingFields.Add("Specialization");
-        if (string.IsNullOrEmpty(guide.Tourismlicense)) missingFields.Add("Tourism License");
-        if (string.IsNullOrEmpty(guide.BioEn)) missingFields.Add("Bio");
-        if (string.IsNullOrEmpty(guide.CoverageAreaEn)) missingFields.Add("Coverage Area");
+        if (string.IsNullOrEmpty(guide.SpecializationsEn) || string.IsNullOrEmpty(guide.SpecializationsAr)) missingFields.Add("Specialization");
+        if (string.IsNullOrEmpty(guide.Tourismlicense)) missingFields.Add("Tourism License PDF");
+        if (string.IsNullOrEmpty(guide.BioEn) || string.IsNullOrEmpty(guide.BioAr)) missingFields.Add("Bio");
+        if (string.IsNullOrEmpty(guide.CoverageAreaEn) || string.IsNullOrEmpty(guide.CoverageAreaAr)) missingFields.Add("Coverage Area");
+        if (string.IsNullOrEmpty(guide.LanguagesEn) || string.IsNullOrEmpty(guide.LanguagesAr)) missingFields.Add("Languages");
+        if (string.IsNullOrEmpty(guide.IDnumber)) missingFields.Add("ID Number");
+        if (string.IsNullOrEmpty(guide.NameEn) || string.IsNullOrEmpty(guide.NameAr)) missingFields.Add("Name");
+        if ( string.IsNullOrEmpty(guide.Tourismlicense)) missingFields.Add("Tourismlicense");
 
-        var totalFields = 5;
+        var totalFields = 9;
         var completedFields = totalFields - missingFields.Count;
         var profilePercent = (int)Math.Round((double)completedFields / totalFields * 100);
 
@@ -404,8 +402,10 @@ public class DashboardService(
 
         // --- BookingDetails الخاصة بالمرشد ---
         var guideBookingDetails = await context.BookingDetails
+            
             .Include(bd => bd.BookingNumberNavigation)
                 .ThenInclude(b => b.User)
+                .Where(bd => bd.BookingNumberNavigation.Status != BookingStatuses.Cancelled) // استبعاد الملغية من الحسبة
             .Where(bd => bd.GuideId == guide.GuideId)
             .ToListAsync();
 
@@ -428,7 +428,7 @@ public class DashboardService(
         // --- Upcoming Trips ---
         var upcomingTrips = guideBookingDetails
             .Where(bd => bd.BookingNumberNavigation.StartDate > todayOnly
-                      && bd.BookingNumberNavigation.Status != "Cancelled")
+                      && bd.BookingNumberNavigation.Status != BookingStatuses.Cancelled)
             .OrderBy(bd => bd.BookingNumberNavigation.StartDate)
             .Take(5)
             .Select(bd =>
@@ -452,7 +452,7 @@ public class DashboardService(
 
         // --- Trips Needing Confirmation ---
         var tripsNeedingConfirmation = guideBookings
-            .Where(b => b.Status == "Pending")
+            .Where(b => b.Status == BookingStatuses.Pending)
             .Take(5)
             .Select(b =>
             {
@@ -487,12 +487,13 @@ public class DashboardService(
             .FirstOrDefaultAsync(w => w.OwnerId == userId);
 
         var totalEarnings = guideBookings
-            .Where(b => b.Status == "Completed")
+            .Where(b => b.Status == BookingStatuses.Completed)
             .Sum(b => b.TotalAmount);
 
         var earningsThisMonth = guideBookings
-            .Where(b => b.Status == "Completed" && b.BookingDate >= DateOnly.FromDateTime(startOfMonth))
+            .Where(b => b.Status == BookingStatuses.Completed && b.BookingDate >= DateOnly.FromDateTime(startOfMonth))
             .Sum(b => b.TotalAmount);
+
 
         return new TourGuideDashboardDto
         {
@@ -506,16 +507,22 @@ public class DashboardService(
 
             TotalTrips = guideBookings.Count,
             UpcomingTrips = guideBookings.Count(b => b.StartDate > todayOnly
-                                                                  && b.Status != "Cancelled"),
-            CompletedTrips = guideBookings.Count(b => b.Status == "Completed"),
-            ActiveTrips = guideBookings.Count(b => b.Status == "Active"),
-            TripsNeedingConfirmation = guideBookings.Count(b => b.Status == "Pending"),
+                                                                  && b.Status != BookingStatuses.Cancelled),
+            CompletedTrips = guideBookings.Count(b => b.Status == BookingStatuses.Completed),
+            ActiveTrips = guideBookings.Count(b => b.Status == BookingStatuses.Confirmed),
+            TripsNeedingConfirmation = guideBookings.Count(b => b.Status == BookingStatuses.Pending),
 
             TotalEarnings = totalEarnings,
             EarningsThisMonth = earningsThisMonth,
             WalletBalance = wallet?.Balance ?? 0,
             PendingBalance = wallet?.PendingBalance ?? 0,
-
+            
+            // في الـ return
+            SubscriptionExpiry = guide.SubscriptionExpiry,
+            IsSubscriptionActive = guide.SubscriptionExpiry.HasValue && guide.SubscriptionExpiry >= todayOnly,
+            IsSubscriptionExpiringSoon = guide.SubscriptionExpiry.HasValue
+                             && guide.SubscriptionExpiry >= todayOnly
+                             && guide.SubscriptionExpiry <= in30Days,
             AverageGuideRate = reviews.Any()
                                            ? Math.Round((double)reviews.Average(r => r.GuideRate!.Value), 1)
                                            : 0,

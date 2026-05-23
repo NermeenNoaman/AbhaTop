@@ -40,7 +40,6 @@ public class AdminDashboardDto
     // === Top Lists ===
     public List<TopDestinationDto> TopDestinations { get; set; } = [];
     public List<TopTourGuideDto> TopTourGuides { get; set; } = [];
-    public TopBookedEntityDto? MostBookedFestival { get; set; }
     public TopBookedEntityDto? MostBookedHeritageStay { get; set; }
 
     // === System Alerts ===
