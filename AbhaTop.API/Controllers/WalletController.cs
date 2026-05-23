@@ -16,7 +16,7 @@ namespace AbhaTop.API.Controllers
     public class WalletController : ControllerBase
     {
         private readonly ApplicationDbContext _context;
-        private readonly UserManager<ApplicationUser> _userManager; 
+        private readonly UserManager<ApplicationUser> _userManager;
 
         public WalletController(ApplicationDbContext context, UserManager<ApplicationUser> userManager)
         {
@@ -138,6 +138,26 @@ namespace AbhaTop.API.Controllers
             await _context.SaveChangesAsync();
 
             return Ok(new { Message = "تمت الموافقة على طلب السحب بنجاح وتم خصم المبلغ من محفظة المرشد." });
+        }
+
+        
+        [HttpGet("calculate-net/{bookingAmount:decimal}")]
+        [Authorize(Roles = "TourGuide,Admin")]
+        public async Task<IActionResult> GetGuideNetShare(decimal bookingAmount)
+        {
+            var settings = await _context.SystemSettings.FirstOrDefaultAsync();
+            decimal commissionRate = settings != null ? settings.CommissionRate : 10.00m; 
+
+            decimal commissionAmount = bookingAmount * (commissionRate / 100m);
+            decimal netShare = bookingAmount - commissionAmount;
+
+            return Ok(new
+            {
+                TotalBookingAmount = bookingAmount,
+                SystemCommissionRate = commissionRate,
+                SystemCommissionAmount = commissionAmount,
+                GuideNetShare = netShare
+            });
         }
     }
 }
