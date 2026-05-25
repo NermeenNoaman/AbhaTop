@@ -150,7 +150,6 @@ namespace AbhaTop.API.Controllers
 
                             if (booking == null) return NotFound("Booking not found");
 
-                            // 🔥 CRITICAL LIFECYCLE FIX: Keep status as "Pending" (Paid & active, awaiting fulfillment)
                             booking.Status = "Pending";
 
                             _context.Invoices.Add(new Invoice
@@ -174,20 +173,49 @@ namespace AbhaTop.API.Controllers
 
                             await _context.SaveChangesAsync();
 
-                            // 💡 Tailored E-mail configurations remain fully functional below
+                            // 📊 تم إضافة حساب العوائد المالية واحتجاز صافي ربح المرشد في الـ PendingBalance ديناميكياً
+                            var systemSettings = await _context.SystemSettings.FirstOrDefaultAsync();
+                            decimal commissionRate = systemSettings != null ? systemSettings.CommissionRate : 20.00m;
+
+                            var firstDetail = booking.BookingDetails.FirstOrDefault();
+                            if (firstDetail != null && firstDetail.EntityType == BookingEntityType.Destination && firstDetail.GuideId.HasValue)
+                            {
+                                var guide = await _context.Guides.FindAsync(firstDetail.GuideId.Value);
+                                if (guide != null)
+                                {
+                                    decimal commissionAmount = paidAmountFromMoyasar * (commissionRate / 100m);
+                                    decimal guideNetShare = paidAmountFromMoyasar - commissionAmount;
+
+                                    var guideWallet = await _context.Wallets.FirstOrDefaultAsync(w => w.OwnerId == guide.UserId);
+                                    if (guideWallet == null)
+                                    {
+                                        guideWallet = new Wallet { OwnerId = guide.UserId, Balance = 0, PendingBalance = 0 };
+                                        _context.Wallets.Add(guideWallet);
+                                    }
+
+                                    guideWallet.PendingBalance += guideNetShare;
+                                    _context.Wallets.Update(guideWallet);
+                                }
+                            }
+
+                            // 💡 Tailored E-mail configurations with Guide notification alert
                             if (!string.IsNullOrEmpty(currentUser.Email))
                             {
-                                var firstDetail = booking.BookingDetails.FirstOrDefault();
                                 string mailSubject = "";
                                 string mailBody = "";
 
                                 if (firstDetail != null && firstDetail.EntityType == BookingEntityType.Destination)
                                 {
-                                    var destination = await _context.Destinations.Include(d => d.Guide).FirstOrDefaultAsync(d => d.Id == firstDetail.EntityId);
+                                    var destination = await _context.Destinations
+                                        .Include(d => d.Guide)
+                                        .ThenInclude(g => g.User)
+                                        .FirstOrDefaultAsync(d => d.Id == firstDetail.EntityId);
+
                                     string destTitle = destination != null ? destination.TitleAr : "رحلتك السياحية";
                                     string guideName = destination?.Guide != null ? destination.Guide.NameAr : "المرشد المعتمد للمجموعة";
                                     string location = destination != null ? destination.LocationAr : "أبها";
 
+                                    // إيميل السائح
                                     mailSubject = $"✨ جاهز للمغامرة؟ تم تأكيد حجز رحلتك رقم #{booking.BookingNumber}";
                                     mailBody = $@"
                                         <div style='direction: rtl; font-family: Arial, sans-serif; padding: 25px; border: 1px solid #e2e8f0; max-width: 600px; margin: auto; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); background-color: #ffffff;'>
@@ -213,6 +241,32 @@ namespace AbhaTop.API.Controllers
                                             </div>
                                             <p style='text-align: center; color: #94a3b8; font-size: 11px; margin-top: 25px;'>رحلة سعيدة نتمناها لك - فريق دعم أبها توب</p>
                                         </div>";
+
+                                    // إرسال إيميل تنبيهي فوري للمرشد السياحي المشرف على هذه الرحلة
+                                    if (destination?.Guide?.User != null && !string.IsNullOrEmpty(destination.Guide.User.Email))
+                                    {
+                                        string guideSubject = $"🎒 حجز جديد في رحلتك: {destTitle}";
+                                        string guideBody = $@"
+                                            <div style='direction: rtl; font-family: Arial, sans-serif; padding: 25px; border: 1px solid #e2e8f0; max-width: 600px; margin: auto; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); background-color: #ffffff;'>
+                                                <div style='text-align: center; margin-bottom: 20px; border-bottom: 3px solid #0284c7; padding-bottom: 15px;'>
+                                                    <h2 style='color: #0284c7; margin: 5px 0;'>مرحباً كابتن {destination.Guide.User.FullName} 👋</h2>
+                                                    <p style='color: #64748b; font-size: 14px; margin: 5px 0;'>تم انضمام سائح جديد لمجموعتك بنجاح</p>
+                                                </div>
+                                                <p style='font-size: 15px;'>نود إعلامك بأن السائح <b>{currentUser.FullName}</b> قد أتم حجز وسداد رسوم الرحلة السياحية الخاصة بك <b>({destTitle})</b>.</p>
+                                                <div style='background: #f8fafc; padding: 15px; border-radius: 12px; margin: 20px 0; border: 1px solid #cbd5e1;'>
+                                                    <p style='margin: 6px 0;'><b>رقم الحجز المرجعي:</b> #{booking.BookingNumber}</p>
+                                                    <p style='margin: 6px 0;'><b>تاريخ بدء الجولة:</b> {booking.StartDate.ToString("yyyy-MM-dd")}</p>
+                                                    <p style='margin: 6px 0;'><b>تاريخ انتهاء الجولة:</b> {booking.EndDate.ToString("yyyy-MM-dd")}</p>
+                                                    <p style='margin: 6px 0;'><b>عدد أفراد عائلة السائح:</b> {firstDetail.NoOfAdults} بالغين، و {firstDetail.NoOfChildren} أطفال</p>
+                                                </div>
+                                                <div style='background: #fffbeb; padding: 12px; border-radius: 10px; border: 1px solid #fef3c7; text-align: center;'>
+                                                    <p style='margin: 0; color: #b45309; font-weight: bold;'>💡 يرجى الدخول على لوحة التحكم الخاصة بك لبدء التنسيق وتحديد نقطة التجمع مع السائح عبر نظام الشات الآمن للمنصة.</p>
+                                                </div>
+                                                <p style='text-align: center; color: #94a3b8; font-size: 11px; margin-top: 25px;'>منصة أبها توب السياحية</p>
+                                            </div>";
+
+                                        _ = _emailService.SendEmailAsync(destination.Guide.User.Email, guideSubject, guideBody);
+                                    }
                                 }
                                 else if (firstDetail != null && firstDetail.EntityType == BookingEntityType.HeritageStay)
                                 {

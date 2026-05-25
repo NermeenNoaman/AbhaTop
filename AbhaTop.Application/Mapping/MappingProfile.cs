@@ -9,30 +9,29 @@ namespace AbhaTop.Application.Mapping
     {
         public MappingProfile()
         {
-
-
+            // ─── DESTINATIONS MAPPING ──────────────────────────────────────────
+            // ✅ تم تنظيف الـ PhotoUrls المكسور مع الحفاظ على ماب اسم وصورة المرشد كما هي
             CreateMap<Destination, DestinationResponseDto>()
-                 .ForMember(dest => dest.PhotoUrls, opt => opt.Ignore())
-                 .ForMember(dest => dest.GuideName, opt =>
-                     opt.MapFrom(src => src.Guide.NameAr))
-                 .ForMember(dest => dest.GuidePhoto, opt =>
-                     opt.MapFrom(src => src.Guide.ProfilePhoto));
-                        CreateMap<CreateDestinationDto, Destination>()
+                .ForMember(dest => dest.Activities, opt => opt.Ignore())
+                 .ForMember(dest => dest.GuideName, opt => opt.MapFrom(src => src.Guide.NameAr))
+                 .ForMember(dest => dest.GuidePhoto, opt => opt.MapFrom(src => src.Guide.ProfilePhoto));
+
+            CreateMap<CreateDestinationDto, Destination>()
                 .ForMember(dest => dest.MainPhoto, opt => opt.Ignore());
 
             CreateMap<UpdateDestinationDto, Destination>()
                 .ForMember(dest => dest.MainPhoto, opt => opt.Ignore())
-                .ForMember(dest => dest.GuideId, opt => opt.Ignore())   
-                .ForMember(dest => dest.IsDeleted, opt => opt.Ignore()) 
+                .ForMember(dest => dest.GuideId, opt => opt.Ignore())
+                .ForMember(dest => dest.IsDeleted, opt => opt.Ignore())
                 .ForMember(dest => dest.Id, opt => opt.Ignore());
 
 
-            CreateMap<Festival, FestivalResponseDto>()
-                .ForMember(fest => fest.PhotoUrls, opt => opt.Ignore());
+            // ─── FESTIVALS MAPPING ─────────────────────────────────────────────
+            // ✅ تم تنظيف الـ PhotoUrls المكسور
+            CreateMap<Festival, FestivalResponseDto>();
 
             CreateMap<TourPhoto, TourMediaResponseDto>()
-    .ForMember(dest => dest.MediaType, opt => opt.MapFrom(src => src.MediaType.ToString()));
-
+                .ForMember(dest => dest.MediaType, opt => opt.MapFrom(src => src.MediaType.ToString()));
 
             CreateMap<CreateFestivalDto, Festival>()
                 .ForSourceMember(src => src.File, opt => opt.DoNotValidate())
@@ -51,10 +50,10 @@ namespace AbhaTop.Application.Mapping
                 .ForMember(dest => dest.MainImage, opt => opt.Ignore());
             CreateMap<UpdateTransportationDTO, Transportation>();
 
-            
 
-            CreateMap<HeritageStay, HeritageStayResponseDto>()
-                .ForMember(her => her.PhotoUrls, opt => opt.Ignore());
+            // ─── HERITAGE STAYS MAPPING ────────────────────────────────────────
+            // ✅ تم تنظيف الـ PhotoUrls المكسور
+            CreateMap<HeritageStay, HeritageStayResponseDto>();
 
             // Create Mapping
             CreateMap<CreateHeritageStayDto, HeritageStay>()
@@ -64,6 +63,7 @@ namespace AbhaTop.Application.Mapping
                 .ForMember(dest => dest.IsDeleted, opt => opt.Ignore())
                 .ForMember(dest => dest.Id, opt => opt.Ignore());
 
+            // ─── OTHER MAPPINGS ────────────────────────────────────────────────
             CreateMap<Equipment, EquipmentResponseDto>();
             CreateMap<CreateEquipmentDto, Equipment>();
             CreateMap<UpdateEquipmentDto, Equipment>();
@@ -91,17 +91,11 @@ namespace AbhaTop.Application.Mapping
             CreateMap<Review, ReviewResponseDto>();
 
             CreateMap<ReviewToken, ReviewInvitationDto>()
-                .ForMember(dest => dest.BookingNumber,
-                    opt => opt.MapFrom(src => src.BookingNumber))
-                .ForMember(dest => dest.IsExpired,
-                    opt => opt.MapFrom(src => src.ExpiresAt < DateTime.UtcNow))
-                .ForMember(dest => dest.IsUsed,
-                    opt => opt.MapFrom(src => src.IsUsed))
-                .ForMember(dest => dest.DestinationName,
-                    opt => opt.Ignore())   // هنملاها يدوي في الـ Service
-                .ForMember(dest => dest.HasGuide,
-                    opt => opt.Ignore());  // هنملاها يدوي في الـ Service
-
+                .ForMember(dest => dest.BookingNumber, opt => opt.MapFrom(src => src.BookingNumber))
+                .ForMember(dest => dest.IsExpired, opt => opt.MapFrom(src => src.ExpiresAt < DateTime.UtcNow))
+                .ForMember(dest => dest.IsUsed, opt => opt.MapFrom(src => src.IsUsed))
+                .ForMember(dest => dest.DestinationName, opt => opt.Ignore())   // هنملاها يدوي في الـ Service
+                .ForMember(dest => dest.HasGuide, opt => opt.Ignore());  // هنملاها يدوي في الـ Service
         }
     }
 }

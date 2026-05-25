@@ -1,4 +1,5 @@
-﻿using AbhaTop.API.DashboardService;
+﻿using AbhaTop.API.Services;
+using AbhaTop.API.DashboardService;
 using AbhaTop.Application.Mapping;
 using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models;
@@ -120,6 +121,7 @@ builder.Services.AddScoped<IReviewRepository, ReviewRepository>();
 builder.Services.AddScoped<IReminderRepository, ReminderRepository>();
 builder.Services.AddScoped<BookingReminderJob>();
 builder.Services.AddHostedService<WalletReleaseWorker>();
+builder.Services.AddHostedService<HeritageStayFulfillmentService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 
 // 5. SignalR & CORS Configuration

@@ -9,14 +9,12 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-
-
-
 namespace AbhaTop.Infrastructure.Repositories
 {
-    public class DestinationRepository : GenericRepository<Destination>,IDestinationRepository
+    public class DestinationRepository : GenericRepository<Destination>, IDestinationRepository
     {
         private readonly ApplicationDbContext _context;
+
         public DestinationRepository(ApplicationDbContext context)
         : base(context)
         {
@@ -27,14 +25,20 @@ namespace AbhaTop.Infrastructure.Repositories
         {
             var query = _context.Destinations.AsQueryable();
 
-            // Search
+            // 🔥 تحديث لوجيك البحث والفلترة ليشمل الأنشطة واللوكيشن مع حماية كاملة ضد الـ Null
             if (!string.IsNullOrWhiteSpace(parameters.SearchTerm))
             {
-                var term = parameters.SearchTerm.ToLower();
+                var term = parameters.SearchTerm.ToLower().Trim();
 
                 query = query.Where(d =>
                     d.TitleEn.ToLower().Contains(term) ||
-                    d.TitleAr.ToLower().Contains(term));
+                    d.TitleAr.ToLower().Contains(term) ||
+                    // الفلترة على المحافظة/الموقع
+                    d.LocationAr.ToLower().Contains(term) ||
+                    d.LocationEn.ToLower().Contains(term) ||
+                    // الفلترة الذكية على الأنشطة (مع حماية الحقل لو نل في الداتابيز يرجع Zero Match بدون أيرور)
+                    (d.Activities != null && d.Activities.ToLower().Contains(term))
+                );
             }
 
             // Price Filter
@@ -74,13 +78,12 @@ namespace AbhaTop.Infrastructure.Repositories
                 PageSize = parameters.PageSize
             };
         }
+
         public async Task<Destination?> GetByIdAsyncWithGuide(int id)
         {
             return await _context.Destinations
                 .Include(d => d.Guide)
                 .FirstOrDefaultAsync(d => d.Id == id && !d.IsDeleted);
         }
-
-
     }
 }
