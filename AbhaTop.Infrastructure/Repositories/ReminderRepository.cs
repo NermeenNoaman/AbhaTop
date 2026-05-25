@@ -53,20 +53,36 @@ public class ReminderRepository : IReminderRepository
     // الحجوزات اللي خلصت وتحتاج Review Request
     public async Task<List<Booking>> GetBookingsNeedingReviewRequestAsync(DateOnly today)
     {
-        var yesterday = today.AddDays(-1);
-
         return await _context.Bookings
             .Include(b => b.User)
             .Include(b => b.BookingDetails)
             .Include(b => b.BookingReminders)
-            .Where(b => b.Status == BookingStatuses.Completed
-                && b.EndDate == yesterday
-                // بس الـ Destination مش HeritageStay
+            .Include(b => b.BookingStatuses)
+            .Include(b => b.ReviewToken)
+            .Where(b =>
+
+                // الحجز Completed
+                b.Status == BookingStatuses.Completed
+
+                // الرحلة انتهت أو اتحولت Completed
+                && (
+                    today > b.EndDate
+                    || b.BookingStatuses.Any(bs =>
+                        bs.NewStatus == BookingStatuses.Completed
+                        && bs.DateChange <= today)
+                )
+
+                // لازم يكون Destination
                 && b.BookingDetails.Any(bd =>
                     bd.EntityType == BookingEntityType.Destination)
-                // مبعتناش Review Request قبل كده
+
+                // مفيش Reminder قبل كدة
                 && !b.BookingReminders.Any(r =>
-                    r.ReminderType == ReminderType.ReviewRequest))
+                    r.ReminderType == ReminderType.ReviewRequest)
+
+                // ومفيش Token معمول قبل كدة
+                && b.ReviewToken == null
+            )
             .ToListAsync();
     }
 
