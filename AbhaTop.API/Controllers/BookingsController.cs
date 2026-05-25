@@ -33,7 +33,6 @@ namespace AbhaTop.API.Controllers
         }
 
         // ─── Destination Booking ───────────────────────────────────────────
-
         [HttpPost("destination")]
         [Authorize(Roles = "Tourist")]
         public async Task<IActionResult> BookDestination([FromBody] DestinationBookingCreateDTO dto)
@@ -115,7 +114,6 @@ namespace AbhaTop.API.Controllers
         }
 
         // ─── HeritageStay Booking ──────────────────────────────────────────
-
         [HttpPost("heritagestay")]
         [Authorize(Roles = "Tourist")]
         public async Task<IActionResult> BookHeritageStay([FromBody] HeritageStayBookingCreateDTO dto)
@@ -184,7 +182,6 @@ namespace AbhaTop.API.Controllers
         }
 
         // ─── Availability ──────────────────────────────────────────────────
-
         [HttpGet("availability/destination/{id}")]
         [AllowAnonymous]
         public async Task<IActionResult> GetDestinationAvailability(int id)
@@ -229,8 +226,7 @@ namespace AbhaTop.API.Controllers
             });
         }
 
-        // ─── Get Bookings (DYNAMIC MAPPING FOR BOTH DESTINATION & PROPERTY TITLES) ───────────────────────────
-
+        // ─── Get Bookings ──────────────────────────────────────────────────
         [HttpGet]
         [Authorize]
         public async Task<IActionResult> GetBookings(
@@ -277,15 +273,13 @@ namespace AbhaTop.API.Controllers
                 int resolvedGuideUserId = 0;
                 string resolvedPropertyName = "";
                 string resolvedPropertyLocation = "";
-                string resolvedDestinationTitle = ""; // 🧳 متغير جديد لعنوان الوجهة السياحية
+                string resolvedDestinationTitle = "";
 
                 var firstDetail = b.BookingDetails.FirstOrDefault();
                 if (firstDetail != null)
                 {
-                    // 🧳 Check if Destination -> Fetch Tour Guide & Destination Titles
                     if (firstDetail.EntityType == BookingEntityType.Destination)
                     {
-                        // 1. Fetch Destination Title (اسم العرض/الوجهة)
                         var destInfo = await _context.Destinations
                             .FirstOrDefaultAsync(d => d.Id == firstDetail.EntityId);
                         if (destInfo != null)
@@ -293,7 +287,6 @@ namespace AbhaTop.API.Controllers
                             resolvedDestinationTitle = destInfo.TitleAr;
                         }
 
-                        // 2. Fetch Guide Profiles safely
                         if (firstDetail.GuideId.HasValue)
                         {
                             var guideInfo = await _context.Guides
@@ -307,7 +300,6 @@ namespace AbhaTop.API.Controllers
                             }
                         }
                     }
-                    // 🏡 Check if HeritageStay -> Fetch Property Identity and State Locations dynamically
                     else if (firstDetail.EntityType == BookingEntityType.HeritageStay)
                     {
                         var heritageStayInfo = await _context.HeritageStays
@@ -329,7 +321,7 @@ namespace AbhaTop.API.Controllers
                     UserPhoneNumber = b.User?.PhoneNumber ?? "",
                     GuideName = resolvedGuideName,
                     GuideUserId = resolvedGuideUserId,
-                    DestinationTitle = resolvedDestinationTitle, // 🧳 بيرجع اسم الوجهة (العرض الباكيج) بالعربي
+                    DestinationTitle = resolvedDestinationTitle,
                     PropertyName = resolvedPropertyName,
                     PropertyLocation = resolvedPropertyLocation,
                     TotalAmount = b.TotalAmount,
@@ -361,7 +353,6 @@ namespace AbhaTop.API.Controllers
             });
         }
 
-        // ─── Audit Tool: Search Specific ChatRoom Id safely ───────────────────
         [HttpGet("find-room-id")]
         [Authorize(Roles = "Admin,Employee,TourGuide")]
         public async Task<IActionResult> FindChatRoomId([FromQuery] int touristId, [FromQuery] int guideUserId)
@@ -374,8 +365,6 @@ namespace AbhaTop.API.Controllers
 
             return Ok(new { roomId = room.Id });
         }
-
-        // ─── TourGuide Actions: Update Booking Dates ───────────────────────────────
 
         [HttpPut("{id}/update-dates")]
         [Authorize(Roles = "TourGuide")]
@@ -404,8 +393,6 @@ namespace AbhaTop.API.Controllers
 
             return Ok(new { message = "Booking dates rescheduled successfully by the Guide.", startDate = booking.StartDate, endDate = booking.EndDate });
         }
-
-        // ─── Update Status (Admin/Employee/Tourist action overrides) ────────────────────────────────────────
 
         [HttpPatch("{id}/confirm")]
         [Authorize(Roles = "Admin,Employee,TourGuide")]
@@ -445,16 +432,42 @@ namespace AbhaTop.API.Controllers
             return Ok(new { message = "Booking confirmed successfully." });
         }
 
-
+        // 💰 تم تحديث ميثود الـ Complete لتقوم بتحويل النقود المحتجزة تلقائياً من المعلق إلى المتاح للسحب
         [HttpPatch("{id}/complete")]
-        [Authorize(Roles = "Admin,Employee,TourGuide,Tourist")]
+        [Authorize(Roles = "Admin,Employee,Tourist")]
         public async Task<IActionResult> CompleteBooking(int id)
         {
             var booking = await _bookingRepo.GetBookingWithDetailsAsync(id);
             if (booking == null)
                 return NotFound("Booking not found.");
 
+            if (booking.Status == BookingStatuses.Completed)
+                return BadRequest("Booking is already marked as completed.");
+
             var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var firstDetail = booking.BookingDetails.FirstOrDefault();
+
+            // الفلو المالي: ترحيل الأرباح للمرشد لو الحجز رحلة سياحية
+            if (firstDetail != null && firstDetail.EntityType == BookingEntityType.Destination && firstDetail.GuideId.HasValue)
+            {
+                var guide = await _context.Guides.FindAsync(firstDetail.GuideId.Value);
+                if (guide != null)
+                {
+                    var settings = await _context.SystemSettings.FirstOrDefaultAsync();
+                    decimal commissionRate = settings != null ? settings.CommissionRate : 20.00m;
+
+                    decimal commissionAmount = booking.TotalAmount * (commissionRate / 100m);
+                    decimal guideNetShare = booking.TotalAmount - commissionAmount;
+
+                    var guideWallet = await _context.Wallets.FirstOrDefaultAsync(w => w.OwnerId == guide.UserId);
+                    if (guideWallet != null && guideWallet.PendingBalance >= guideNetShare)
+                    {
+                        guideWallet.PendingBalance -= guideNetShare;
+                        guideWallet.Balance += guideNetShare;
+                        _context.Wallets.Update(guideWallet);
+                    }
+                }
+            }
 
             var statusLog = new BookingStatus
             {
@@ -470,10 +483,8 @@ namespace AbhaTop.API.Controllers
             await _context.BookingStatuses.AddAsync(statusLog);
             await _context.SaveChangesAsync();
 
-            return Ok(new { message = "Booking completed successfully." });
+            return Ok(new { message = "Booking completed successfully and funds transferred to Guide's available balance." });
         }
-
-        // ─── Cancel Booking (Tourist Role Only) ─────────────────────────────────────
 
         [HttpPatch("{id}/cancel")]
         [Authorize(Roles = "Tourist")]

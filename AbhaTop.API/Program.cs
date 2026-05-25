@@ -1,4 +1,5 @@
-﻿using AbhaTop.Application.Mapping;
+﻿using AbhaTop.API.Services;
+using AbhaTop.Application.Mapping;
 using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models;
 using AbhaTop.Domain.Models.Entities;
@@ -11,9 +12,9 @@ using Hangfire;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
-using Microsoft.Extensions.FileProviders;
 using System.IO;
 using System.Text;
 
@@ -119,6 +120,7 @@ builder.Services.AddScoped<IReviewRepository, ReviewRepository>();
 builder.Services.AddScoped<IReminderRepository, ReminderRepository>();
 builder.Services.AddScoped<BookingReminderJob>();
 builder.Services.AddHostedService<WalletReleaseWorker>();
+builder.Services.AddHostedService<HeritageStayFulfillmentService>();
 
 // 5. SignalR & CORS Configuration
 builder.Services.AddSignalR();

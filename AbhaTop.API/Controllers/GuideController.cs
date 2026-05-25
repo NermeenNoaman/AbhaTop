@@ -10,7 +10,6 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
-using AbhaTop.Domain.Interfaces;
 
 namespace AbhaTop.API.Controllers
 {
@@ -24,17 +23,16 @@ namespace AbhaTop.API.Controllers
         private readonly IFileUploadService _fileUpload;
         private readonly IMapper _mapper;
 
-
         public GuideController(
-            ApplicationDbContext context , 
-            IGuideRepository guideRepository ,
+            ApplicationDbContext context,
+            IGuideRepository guideRepository,
             ITourPhotoRepository tourPhotoRepo,
-            IFileUploadService fileUpload ,
-            IMapper mapper )
+            IFileUploadService fileUpload,
+            IMapper mapper)
         {
             _context = context;
             _guideRepository = guideRepository;
-            _tourPhotoRepo= tourPhotoRepo;
+            _tourPhotoRepo = tourPhotoRepo;
             _fileUpload = fileUpload;
             _mapper = mapper;
         }
@@ -114,7 +112,7 @@ namespace AbhaTop.API.Controllers
             return Ok(new { Message = "تم حفظ التعديلات بنجاح." });
         }
 
-
+        // 3. جلب بيانات بروفايل المرشد الحالي
         [Authorize]
         [HttpGet("my-profile-data")]
         public async Task<IActionResult> GetMyProfileData()
@@ -126,7 +124,10 @@ namespace AbhaTop.API.Controllers
             {
                 return Ok(new
                 {
-                    isNewGuide = true, 
+                    isNewGuide = true,
+                    isAvailable = false, // حالة افتراضية للمرشد الجديد
+                    startSubscription = (DateOnly?)null,    // 🔥 حقل افتراضي
+                    subscriptionExpiry = (DateOnly?)null,   // 🔥 حقل افتراضي
                     nameAr = "",
                     nameEn = "",
                     bioAr = "",
@@ -145,6 +146,7 @@ namespace AbhaTop.API.Controllers
             return Ok(new
             {
                 isNewGuide = false,
+                isAvailable = guide.Status ?? false,
                 guide.NameAr,
                 guide.NameEn,
                 guide.BioAr,
@@ -153,6 +155,11 @@ namespace AbhaTop.API.Controllers
                 guide.Tourismlicense,
                 guide.ProfilePhoto,
                 guide.TourismlicensePDF,
+
+                // 🔥 كشف الـ Bug الحقيقي: ترحيل تواريخ بداية الحجز وانتهاء الاشتراك الصريحة للوحة المرشد هنا
+                guide.StartSubscription,
+                guide.SubscriptionExpiry,
+
                 LanguagesAr = guide.LanguagesAr?.Split(", ").ToList() ?? new List<string>(),
                 LanguagesEn = guide.LanguagesEn?.Split(", ").ToList() ?? new List<string>(),
                 CoverageAreaAr = guide.CoverageAreaAr?.Split(", ").ToList() ?? new List<string>(),
@@ -171,7 +178,6 @@ namespace AbhaTop.API.Controllers
                 .Include(g => g.User)
                 .FirstOrDefaultAsync(g => g.GuideId == id);
 
-            // لو المرشد محذوف، نمنع عرضه إلا لو اللي بيطلبه أدمن
             if (guide == null) return NotFound(new { Message = "المرشد غير موجود" });
 
             var userRoles = User.FindAll(ClaimTypes.Role).Select(r => r.Value).ToList();
@@ -250,17 +256,17 @@ namespace AbhaTop.API.Controllers
         // 5. تحديث الحالة (متاح/مشغول)
         [Authorize(Roles = "TourGuide")]
         [HttpPatch("update-status")]
-        public async Task<IActionResult> UpdateStatus([FromBody] bool isAvailable)
+        public async Task<IActionResult> UpdateStatus([FromBody] StatusUpdateDto dto)
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
             var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
 
             if (guide == null || guide.IsDeleted) return NotFound();
 
-            guide.Status = isAvailable;
+            guide.Status = dto.IsAvailable;
             await _context.SaveChangesAsync();
 
-            return Ok(new { Status = guide.Status, Message = (bool)guide.Status ? "أنت الآن متاح" : "أنت الآن مشغول" });
+            return Ok(new { isAvailable = guide.Status, Message = (bool)guide.Status ? "أنت الآن متاح" : "أنت الآن مشغول" });
         }
 
         // 6. فلتر المرشدين (استبعاد المحذوفين)
@@ -314,11 +320,9 @@ namespace AbhaTop.API.Controllers
             var guide = await _context.Guides.FirstOrDefaultAsync(g => g.GuideId == guideId);
             if (guide == null) return NotFound(new { Message = "المرشد غير موجود" });
 
-            // تفعيل الـ Soft Delete
             guide.IsDeleted = true;
             guide.Status = false;
 
-            // تعطيل حساب المستخدم في Identity لمنعه من الدخول
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == guide.UserId);
             if (user != null)
             {
@@ -339,19 +343,15 @@ namespace AbhaTop.API.Controllers
 
             if (guide == null || guide.IsDeleted) return NotFound();
 
-            // تحديث البيانات النصية
             guide.NameAr = dto.NameAr; guide.NameEn = dto.NameEn;
             guide.BioAr = dto.BioAr; guide.BioEn = dto.BioEn;
 
-            // تحديث صورة البروفايل فقط إذا تم رفع صورة جديدة
             if (newProfilePhoto != null)
             {
                 guide.ProfilePhoto = await _fileUpload.UploadImageAsync(newProfilePhoto);
             }
 
-            // تحديث باقي الحقول (Languages, Specializations, etc.) بنفس الطريقة السابقة
             if (dto.LanguagesAr != null) guide.LanguagesAr = string.Join(", ", dto.LanguagesAr);
-            // ... (باقي الحقول)
 
             await _context.SaveChangesAsync();
             return Ok(new { Message = "تم تحديث بروفايلك بنجاح!" });
@@ -388,7 +388,6 @@ namespace AbhaTop.API.Controllers
             return Ok(reviews);
         }
 
-
         // -------------Media APIs-----------------
         [HttpGet("{guideId:int}/media")]
         public async Task<IActionResult> GetMedia(int guideId)
@@ -398,8 +397,7 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpPost("{guideId:int}/media")]
-        //[Authorize(Roles = "Admin,Employee")]
-        [RequestSizeLimit(100 * 1024 * 1024)] // 100MB عشان الفيديو
+        [RequestSizeLimit(100 * 1024 * 1024)]
         public async Task<IActionResult> UploadMedia(int guideId, [FromForm] TourPhotoUploadDto dto)
         {
             string url;
@@ -407,12 +405,12 @@ namespace AbhaTop.API.Controllers
 
             if (dto.File.ContentType.StartsWith("video/"))
             {
-                url = await _fileUpload.UploadVideoAsync(dto.File); // Cloudinary
+                url = await _fileUpload.UploadVideoAsync(dto.File);
                 mediaType = MediaType.Video;
             }
             else if (dto.File.ContentType.StartsWith("image/"))
             {
-                url = await _fileUpload.UploadImageAsync(dto.File); // wwwroot
+                url = await _fileUpload.UploadImageAsync(dto.File);
                 mediaType = MediaType.Image;
             }
             else
@@ -438,14 +436,12 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpDelete("{guideId:int}/media/{mediaId:int}")]
-        //[Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> DeleteMedia(int guideId, int mediaId)
         {
             var media = await _tourPhotoRepo.GetByIdAsync(mediaId);
             if (media == null || media.GuideId != guideId)
                 return NotFound("Media not found.");
 
-            // بنشيل من الـ storage الصح
             if (media.MediaType == MediaType.Video)
                 await _fileUpload.DeleteVideoAsync(media.Photo);
             else
@@ -454,5 +450,10 @@ namespace AbhaTop.API.Controllers
             _tourPhotoRepo.Delete(media);
             return NoContent();
         }
+    }
+
+    public class StatusUpdateDto
+    {
+        public bool IsAvailable { get; set; }
     }
 }

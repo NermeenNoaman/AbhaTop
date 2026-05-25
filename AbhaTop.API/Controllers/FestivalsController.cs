@@ -5,6 +5,7 @@ using AbhaTop.Domain.QueryParameters;
 using AbhaTop.Infrastructure.Data;
 using AbhaTop.Infrastructure.Repositories;
 using AutoMapper;
+using AbhaTop.Domain.Models.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;

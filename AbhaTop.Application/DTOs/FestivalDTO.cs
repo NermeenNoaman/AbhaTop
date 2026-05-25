@@ -1,8 +1,10 @@
 ﻿using Microsoft.AspNetCore.Http;
+using System;
+using System.Collections.Generic;
 
 namespace AbhaTop.Application.DTOs
 {
-    public class FestivalDTO
+    public class FestivalDto
     {
         public string TitleAr { get; set; } = null!;
         public string TitleEn { get; set; } = null!;
@@ -10,30 +12,27 @@ namespace AbhaTop.Application.DTOs
         public string DescriptionEn { get; set; } = null!;
         public string LocationAr { get; set; } = null!;
         public string LocationEn { get; set; } = null!;
-        public string AgeRange { get; set; } = null!;
-
-        // رجعي دي هنا عشان الـ Response يعرف يرجعها للفرونت إند
-        public string? Image { get; set; }
-
-        public decimal TicketPrice { get; set; }
         public DateTime StartDate { get; set; }
         public DateTime EndDate { get; set; }
     }
 
-    public class CreateFestivalDto : FestivalDTO
+    public class CreateFestivalDto : FestivalDto
     {
-        // هنا بنعمل Ignore عشان المستخدم ميملاهاش في الـ Swagger وقت الكريت
-        [System.Text.Json.Serialization.JsonIgnore]
-        public new string? Image { get; set; }
-
         public IFormFile? File { get; set; }
     }
 
-    public class UpdateFestivalDto : CreateFestivalDto { }
+    public class UpdateFestivalDto : FestivalDto
+    {
+        public IFormFile? File { get; set; }
+    }
 
-    public class FestivalResponseDto : FestivalDTO
+    public class FestivalResponseDto : FestivalDto
     {
         public int Id { get; set; }
-        public List<string> PhotoUrls { get; set; } = new();
+        public string Image { get; set; } = null!;
+        public bool IsDeleted { get; set; }
+
+        // 🔥 الحقل الجديد اللي كان ناقص ومسبب الأيرور جوة الـ FestivalsController
+        public List<PhotoResponseDto> MediaGallery { get; set; } = new();
     }
 }
