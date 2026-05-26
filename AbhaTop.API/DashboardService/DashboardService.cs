@@ -26,11 +26,14 @@ public class DashboardService(
         // --- Users ---
         var allUsers = await userManager.Users.ToListAsync();
         var tourists = await userManager.GetUsersInRoleAsync("Tourist");
-        var tourGuides = await userManager.GetUsersInRoleAsync("TourGuide");
+        var tourGuides = await context.Guides
+            .Where(g => !g.IsDeleted)
+            .Include(g => g.User)
+            .ToListAsync();
         var employees = await userManager.GetUsersInRoleAsync("Employee");
-        var pendingGuides = await userManager.GetUsersInRoleAsync("Pending");
-
-        var newUsersThisMonth = allUsers.Count(u => u.CreatedAt >= startOfMonth);
+        
+        
+            var newUsersThisMonth = allUsers.Count(u => u.CreatedAt >= startOfMonth);
         var newUsersLastMonth = allUsers.Count(u => u.CreatedAt >= startOfLastMonth
                                                  && u.CreatedAt < startOfMonth);
 
@@ -158,46 +161,7 @@ public class DashboardService(
         }
 
         
-        // --- System Alerts ---
-        var systemAlerts = new List<SystemSettingAlertDto>();
-        var systemSetting = await context.SystemSettings.FirstOrDefaultAsync();
-
-        if (systemSetting == null)
-        {
-            systemAlerts.Add(new SystemSettingAlertDto
-            {
-                Key = "SystemSettings",
-                Message = "No system settings found — please configure the system",
-                Severity = "error"
-            });
-        }
-        else
-        {
-            if (systemSetting.CommissionRate <= 0)
-                systemAlerts.Add(new SystemSettingAlertDto
-                {
-                    Key = "CommissionRate",
-                    Message = "Commission rate is 0 — please review",
-                    Severity = "warning"
-                });
-
-            if (systemSetting.VatPercentage <= 0)
-                systemAlerts.Add(new SystemSettingAlertDto
-                {
-                    Key = "VatPercentage",
-                    Message = "VAT percentage is 0 — please review",
-                    Severity = "warning"
-                });
-
-            if (string.IsNullOrWhiteSpace(systemSetting.StartScreen))
-                systemAlerts.Add(new SystemSettingAlertDto
-                {
-                    Key = "StartScreen",
-                    Message = "Start screen is not configured",
-                    Severity = "info"
-                });
-        }
-
+        
         // --- Recent Bookings ---
         var recentBookings = await context.Bookings
             .Include(b => b.User)
@@ -221,7 +185,7 @@ public class DashboardService(
             TotalTourists = tourists.Count,
             TotalTourGuides = tourGuides.Count,
             TotalEmployees = employees.Count,
-            PendingTourGuides = pendingGuides.Count,
+            
             NewUsersThisMonth = newUsersThisMonth,
             NewUsersLastMonth = newUsersLastMonth,
 
@@ -229,11 +193,12 @@ public class DashboardService(
             ActiveBookings = bookings.Count(b => b.Status == BookingStatuses.Confirmed),
             CancelledBookings = bookings.Count(b => b.Status == BookingStatuses.Cancelled),
             CompletedBookings = completedBookings.Count,
+            PendingBookings = bookings.Count(b => b.Status == BookingStatuses.Pending),
 
             TotalOrders = orders.Count,
             PendingOrders = orders.Count(o => o.Status == "Pending"),
             CompletedOrders = orders.Count(o => o.Status == "Completed"),
-            CancelledOrders = orders.Count(o => o.Status == "Cancelled"),
+            CancelledOrders = orders.Count(o => o.Status == "Canceled"),
             TotalOrdersRevenue = orders.Where(o => o.Status == "Completed").Sum(o => o.GrandTotal),
 
             TotalRevenue = completedBookings.Sum(b => b.TotalAmount),
@@ -251,7 +216,7 @@ public class DashboardService(
             TopTourGuides = topGuides,
             MostBookedHeritageStay = mostBookedHeritage,
 
-            SystemAlerts = systemAlerts,
+            
             RecentBookings = recentBookings,
             MonthlyRevenue = monthlyRevenue
         };
@@ -270,7 +235,6 @@ public class DashboardService(
         var bookings = await context.Bookings.ToListAsync();
         var tourists = await userManager.GetUsersInRoleAsync("Tourist");
         var tourGuides = await userManager.GetUsersInRoleAsync("TourGuide");
-        var pendingGuides = await userManager.GetUsersInRoleAsync("Pending");
 
         var wallet = await context.Wallets
             .FirstOrDefaultAsync(w => w.OwnerId == userId);
@@ -350,7 +314,6 @@ public class DashboardService(
                                             b.Status == BookingStatuses.Confirmed),
             TotalTourists = tourists.Count,
             TotalTourGuides = tourGuides.Count,
-            PendingTourGuides = pendingGuides.Count,
 
             WalletBalance = wallet?.Balance ?? 0,
             PendingBalance = wallet?.PendingBalance ?? 0,

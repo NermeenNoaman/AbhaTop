@@ -21,7 +21,6 @@ public class EmployeeDashboardDto
     // === المستخدمون ===
     public int TotalTourists { get; set; }
     public int TotalTourGuides { get; set; }
-    public int PendingTourGuides { get; set; }
 
     // === محفظته هو بس ===
     public decimal WalletBalance { get; set; }
