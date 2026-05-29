@@ -13,6 +13,8 @@ public partial class Message
 
     public string MessageBody { get; set; } = null!;
 
+    public bool IsRead { get; set; } = false;
+
     public DateTime SentAt { get; set; }
 
     public virtual ChatRoom Room { get; set; } = null!;

@@ -1,6 +1,4 @@
-﻿using AbhaTop.API.DashboardService;
-using AbhaTop.Domain.Interfaces;
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 
@@ -11,25 +9,35 @@ namespace AbhaTop.API.Controllers;
 [Authorize]
 public class DashboardController(IDashboardService dashboardService) : ControllerBase
 {
-    [HttpGet("admin")]
-    [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> GetAdminDashboard()
+    // 1️⃣ العدادات الأساسية والكاردات الفوقية (سريعة جداً - فائقة الأداء)
+    [HttpGet("admin/stats")]
+    [Authorize(Roles = "Admin,Employee")]
+    public async Task<IActionResult> GetAdminStats()
     {
-        var result = await dashboardService.GetAdminDashboardAsync();
+        var result = await dashboardService.GetAdminStatsAsync();
         return Ok(result);
     }
 
-    [HttpGet("employee")]
-    [Authorize(Roles = "Employee")]
-    public async Task<IActionResult> GetEmployeeDashboard()
+    // 2️⃣ بيانات الرسم البياني فقط
+    [HttpGet("admin/charts")]
+    [Authorize(Roles = "Admin,Employee")]
+    public async Task<IActionResult> GetAdminCharts()
     {
-        var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var result = await dashboardService.GetEmployeeDashboardAsync(userId);
+        var result = await dashboardService.GetAdminChartsAsync();
+        return Ok(result);
+    }
+
+    // 3️⃣ القوائم والترتيب (أفضل الوجهات، النزل، المرشدين)
+    [HttpGet("admin/top-listings")]
+    [Authorize(Roles = "Admin,Employee")]
+    public async Task<IActionResult> GetAdminTopListings()
+    {
+        var result = await dashboardService.GetAdminTopListingsAsync();
         return Ok(result);
     }
 
     [HttpGet("tourguide")]
-    [Authorize(Roles = "TourGuide")]
+    [Authorize(Roles = "TourGuide,ApprovedGuide")]
     public async Task<IActionResult> GetTourGuideDashboard()
     {
         var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);

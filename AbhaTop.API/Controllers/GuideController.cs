@@ -3,10 +3,8 @@ using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Domain.QueryParameters;
 using AbhaTop.Infrastructure.Data;
-using AbhaTop.Infrastructure.Repositories;
 using AutoMapper;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
@@ -78,7 +76,6 @@ namespace AbhaTop.API.Controllers
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
 
-            // البحث عن سجل المرشد الحالي
             var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
 
             if (guide == null)
@@ -87,7 +84,6 @@ namespace AbhaTop.API.Controllers
                 _context.Guides.Add(guide);
             }
 
-            // تحديث البيانات (لو الحقل جاي من الفرونت ببيانات، بنحدثه، لو مبعوتش بنحافظ على القديم)
             if (!string.IsNullOrEmpty(dto.NameAr)) guide.NameAr = dto.NameAr;
             if (!string.IsNullOrEmpty(dto.NameEn)) guide.NameEn = dto.NameEn;
             if (!string.IsNullOrEmpty(dto.BioAr)) guide.BioAr = dto.BioAr;
@@ -125,15 +121,17 @@ namespace AbhaTop.API.Controllers
                 return Ok(new
                 {
                     isNewGuide = true,
-                    isAvailable = false, // حالة افتراضية للمرشد الجديد
-                    startSubscription = (DateOnly?)null,    // 🔥 حقل افتراضي
-                    subscriptionExpiry = (DateOnly?)null,   // 🔥 حقل افتراضي
+                    isAvailable = false,
+                    startSubscription = (DateOnly?)null,
+                    subscriptionExpiry = (DateOnly?)null,
                     nameAr = "",
                     nameEn = "",
                     bioAr = "",
                     bioEn = "",
                     idNumber = "",
+                    idPhoto = "",
                     tourismlicense = "",
+                    tourismLicenseFile = "",
                     languagesAr = new List<string>(),
                     languagesEn = new List<string>(),
                     coverageAreaAr = new List<string>(),
@@ -152,11 +150,12 @@ namespace AbhaTop.API.Controllers
                 guide.BioAr,
                 guide.BioEn,
                 guide.IDnumber,
+                idPhoto = guide.IDnumber,
                 guide.Tourismlicense,
                 guide.ProfilePhoto,
                 guide.TourismlicensePDF,
+                tourismLicenseFile = guide.TourismlicensePDF,
 
-                // 🔥 كشف الـ Bug الحقيقي: ترحيل تواريخ بداية الحجز وانتهاء الاشتراك الصريحة للوحة المرشد هنا
                 guide.StartSubscription,
                 guide.SubscriptionExpiry,
 
@@ -169,7 +168,7 @@ namespace AbhaTop.API.Controllers
             });
         }
 
-        // 4. جلب البروفايل الذكي (مع استبعاد المحذوفين للعامة)
+        // 4. جلب البروفايل الذكي للمراجعة التفصيلية (تم تأمين حقول الـ null والـ split هنا لضمان عدم حدوث الـ crash)
         [AllowAnonymous]
         [HttpGet("profile/{id}")]
         public async Task<IActionResult> GetGuideProfile(int id)
@@ -192,19 +191,24 @@ namespace AbhaTop.API.Controllers
                 {
                     guide.GuideId,
                     guide.UserId,
+                    fullName = guide.User != null ? guide.User.FullName : guide.NameAr,
                     guide.NameAr,
                     guide.NameEn,
                     guide.BioAr,
                     guide.BioEn,
                     guide.IDnumber,
+                    idPhoto = guide.IDnumber,
                     guide.Tourismlicense,
-                    guide.LanguagesAr,
-                    guide.LanguagesEn,
-                    guide.CoverageAreaAr,
-                    guide.CoverageAreaEn,
-                    guide.SpecializationsAr,
-                    guide.SpecializationsEn,
-                    UserPhone = guide.User.PhoneNumber,
+                    tourismLicenseFile = guide.TourismlicensePDF,
+                    guide.ProfilePhoto,
+                    guide.TourismlicensePDF,
+
+                    // 🎯 حماية صريحة مية بالمية لمنع خطأ الـ split في الفرونت إند لو الحقل فارغ
+                    languages = guide.LanguagesAr ?? "",
+                    coverageArea = guide.CoverageAreaAr ?? "",
+                    specializations = guide.SpecializationsAr ?? "",
+
+                    UserPhone = guide.User != null ? guide.User.PhoneNumber : "",
                     guide.StartSubscription,
                     guide.SubscriptionExpiry,
                     guide.IsApproved,
@@ -221,18 +225,23 @@ namespace AbhaTop.API.Controllers
                     guide.NameEn,
                     guide.BioAr,
                     guide.BioEn,
-                    guide.LanguagesAr,
-                    guide.LanguagesEn,
-                    guide.SpecializationsAr,
-                    guide.SpecializationsEn,
-                    guide.CoverageAreaAr,
-                    guide.CoverageAreaEn,
+                    languages = guide.LanguagesAr ?? "",
+                    coverageArea = guide.CoverageAreaAr ?? "",
+                    specializations = guide.SpecializationsAr ?? "",
+                    LanguagesAr = guide.LanguagesAr?.Split(", ").ToList() ?? new List<string>(),
+                    LanguagesEn = guide.LanguagesEn?.Split(", ").ToList() ?? new List<string>(),
+                    SpecializationsAr = guide.SpecializationsAr?.Split(", ").ToList() ?? new List<string>(),
+                    SpecializationsEn = guide.SpecializationsEn?.Split(", ").ToList() ?? new List<string>(),
+                    CoverageAreaAr = guide.CoverageAreaAr?.Split(", ").ToList() ?? new List<string>(),
+                    CoverageAreaEn = guide.CoverageAreaEn?.Split(", ").ToList() ?? new List<string>(),
                     guide.Tourismlicense,
                     guide.ProfilePhoto,
+                    guide.TourismlicensePDF,
+                    tourismLicenseFile = guide.TourismlicensePDF,
                     guide.Status,
                     guide.StartSubscription,
                     guide.SubscriptionExpiry,
-                    UserPhone = guide.User.PhoneNumber
+                    UserPhone = guide.User != null ? guide.User.PhoneNumber : ""
                 });
             }
 
@@ -243,10 +252,13 @@ namespace AbhaTop.API.Controllers
                 guide.NameEn,
                 guide.BioAr,
                 guide.BioEn,
-                guide.LanguagesAr,
-                guide.LanguagesEn,
-                guide.SpecializationsAr,
-                guide.SpecializationsEn,
+                languages = guide.LanguagesAr ?? "",
+                coverageArea = guide.CoverageAreaAr ?? "",
+                specializations = guide.SpecializationsAr ?? "",
+                LanguagesAr = guide.LanguagesAr?.Split(", ").ToList() ?? new List<string>(),
+                LanguagesEn = guide.LanguagesEn?.Split(", ").ToList() ?? new List<string>(),
+                SpecializationsAr = guide.SpecializationsAr?.Split(", ").ToList() ?? new List<string>(),
+                SpecializationsEn = guide.SpecializationsEn?.Split(", ").ToList() ?? new List<string>(),
                 guide.Tourismlicense,
                 guide.ProfilePhoto,
                 guide.Status
@@ -286,10 +298,10 @@ namespace AbhaTop.API.Controllers
 
             return Ok(new
             {
-                TotalCount = result.TotalCount,
+                result.TotalCount,
                 TotalPages = (int)Math.Ceiling(result.TotalCount / (double)result.PageSize),
-                PageNumber = result.PageNumber,
-                PageSize = result.PageSize,
+                result.PageNumber,
+                result.PageSize,
                 Data = data
             });
         }

@@ -91,7 +91,7 @@ namespace AbhaTop.API.Controllers
             return Ok(result);
         }
 
-        // Phase 2: Verify Payment Status & Keep Trip Status as "Pending" until verified completion
+        // Phase 2: Verify Payment Status & Update Trip Status to "Confirmed" automatically upon payment success
         [HttpGet("verify/{paymentId}")]
         public async Task<IActionResult> VerifyPayment(string paymentId)
         {
@@ -150,7 +150,8 @@ namespace AbhaTop.API.Controllers
 
                             if (booking == null) return NotFound("Booking not found");
 
-                            booking.Status = "Pending";
+                            // 🔥 التعديل السحري: الحجز يتحول تلقائياً إلى Confirmed لأن الدفع نجح مية في المية
+                            booking.Status = "Confirmed";
 
                             _context.Invoices.Add(new Invoice
                             {
@@ -166,14 +167,14 @@ namespace AbhaTop.API.Controllers
                             {
                                 UserId = userId,
                                 BookingId = referenceId,
-                                OldStatus = "None",
-                                NewStatus = "Pending",
+                                OldStatus = "Pending",
+                                NewStatus = "Confirmed",
                                 DateChange = DateOnly.FromDateTime(DateTime.Now)
                             });
 
                             await _context.SaveChangesAsync();
 
-                            // 📊 تم إضافة حساب العوائد المالية واحتجاز صافي ربح المرشد في الـ PendingBalance ديناميكياً
+                            // حساب العوائد المالية واحتجاز صافي ربح المرشد في الـ PendingBalance ديناميكياً
                             var systemSettings = await _context.SystemSettings.FirstOrDefaultAsync();
                             decimal commissionRate = systemSettings != null ? systemSettings.CommissionRate : 20.00m;
 
@@ -198,7 +199,7 @@ namespace AbhaTop.API.Controllers
                                 }
                             }
 
-                            // 💡 Tailored E-mail configurations with Guide notification alert
+                            // إرسال الإيميلات التنبيهية
                             if (!string.IsNullOrEmpty(currentUser.Email))
                             {
                                 string mailSubject = "";
@@ -224,7 +225,7 @@ namespace AbhaTop.API.Controllers
                                                 <p style='color: #64748b; font-size: 14px; margin: 5px 0;'>تمت عملية الدفع بنجاح ورحلتك القادمة أصبحت مؤكدة</p>
                                             </div>
                                             <p style='font-size: 16px;'>مرحباً يا <b>{currentUser.FullName}</b>،</p>
-                                            <p style='color: #334155; line-height: 1.6;'>يسعدنا جداً اختيارك لمنصة أبها توب السياحية لتنظيم يومك. لقد قمنا بتأكيد حجز مقعدك في الجولة السياحية المميزة <b>({destTitle})</b>، وإليك تفاصيل انطلاق جمرك المغامرة:</p>
+                                            <p style='color: #334155; line-height: 1.6;'>يسعدنا جداً اختيارك لمنصة أبها توب السياحية لتنظيم يومك. لقد قمنا بتأكيد حجز مقعدك في الجولة السياحية المميزة <b>({destTitle})</b>، وإليك تفاصيل انطلاق المغامرة:</p>
                                             <div style='background: #f0f9ff; padding: 18px; border-radius: 12px; margin: 20px 0; border: 1px solid #bae6fd;'>
                                                 <h3 style='color: #0369a1; margin-top: 0; border-bottom: 1px solid #bae6fd; padding-bottom: 8px; font-size: 16px;'>🗺️ تفاصيل الرحلة البرية والسياحية:</h3>
                                                 <p style='margin: 8px 0;'><b>رقم الحجز المرجعي:</b> #{booking.BookingNumber}</p>
@@ -245,7 +246,7 @@ namespace AbhaTop.API.Controllers
                                     // إرسال إيميل تنبيهي فوري للمرشد السياحي المشرف على هذه الرحلة
                                     if (destination?.Guide?.User != null && !string.IsNullOrEmpty(destination.Guide.User.Email))
                                     {
-                                        string guideSubject = $"🎒 حجز جديد في رحلتك: {destTitle}";
+                                        string guideSubject = $"🎒 حجز جديد مؤكد في رحلتك: {destTitle}";
                                         string guideBody = $@"
                                             <div style='direction: rtl; font-family: Arial, sans-serif; padding: 25px; border: 1px solid #e2e8f0; max-width: 600px; margin: auto; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); background-color: #ffffff;'>
                                                 <div style='text-align: center; margin-bottom: 20px; border-bottom: 3px solid #0284c7; padding-bottom: 15px;'>
@@ -296,7 +297,7 @@ namespace AbhaTop.API.Controllers
                                                 <p style='font-size: 18px; color: #166534; margin: 0; font-weight: bold;'>💰 الإجمالي الكلي المسدد: {booking.TotalAmount} ريال سعودي</p>
                                             </div>
                                             <div style='background: #fffbeb; padding: 15px; border-radius: 10px; border: 1px solid #fef3c7; text-align: center;'>
-                                                <p style='margin: 0; color: #b45309; font-weight: bold;'>⚠️ ملاحظة هامة: الحفاظ على الطابع التراثي والممتلكات داخل النزل رغبة مشتركة، نتمنى لكم قضاء أوقات دافئة ومليئة بالراحة السلام.</p>
+                                                <p style='margin: 0; color: #b45309; font-weight: bold;'>⚠️ ملاحظة هامة: الحفاظ على الطابع التراثي والممتلكات داخل النزل رغبة مشتركة، نتمنى لكم قضاء أوقات دافئة ومليئة بالراحة والسلام.</p>
                                             </div>
                                             <p style='text-align: center; color: #94a3b8; font-size: 11px; margin-top: 25px;'>إقامة سعيدة وموفقة - فريق منصة أبها توب</p>
                                         </div>";
@@ -352,7 +353,7 @@ namespace AbhaTop.API.Controllers
                             _ = _emailService.SendEmailAsync(currentUser.Email, mailSubject, mailBody);
                         }
 
-                        return Ok(new { Message = "Payment verified!", Type = type });
+                        return Ok(new { Message = "Payment verified successfully and state synced!", Type = type });
                     }
                     catch (Exception ex)
                     {

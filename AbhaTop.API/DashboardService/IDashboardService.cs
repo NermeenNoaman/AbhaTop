@@ -1,15 +1,10 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using AbhaTop.Application.DTOs.Dashboard;
-
-namespace AbhaTop.API.DashboardService;
+﻿using AbhaTop.Application.DTOs.Dashboard;
 
 public interface IDashboardService
 {
-    Task<AdminDashboardDto> GetAdminDashboardAsync();
+    Task<object> GetAdminStatsAsync();
+    Task<object> GetAdminChartsAsync();
+    Task<object> GetAdminTopListingsAsync();
     Task<EmployeeDashboardDto> GetEmployeeDashboardAsync(int userId);
     Task<TourGuideDashboardDto> GetTourGuideDashboardAsync(int userId);
 }
