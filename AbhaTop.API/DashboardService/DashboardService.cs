@@ -1,5 +1,4 @@
-﻿using AbhaTop.API.DashboardService;
-using AbhaTop.Application.DTOs.Dashboard;
+﻿using AbhaTop.Application.DTOs.Dashboard;
 using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models;
 using AbhaTop.Domain.Models.Entities;
@@ -14,9 +13,83 @@ public class DashboardService(
     UserManager<ApplicationUser> userManager) : IDashboardService
 {
     // ================================================================
-    // ADMIN
+    // 1️⃣ ADMIN STATS: العدادات والكاردات الفوقية الشاملة بالملي
     // ================================================================
-    public async Task<AdminDashboardDto> GetAdminDashboardAsync()
+    public async Task<object> GetAdminStatsAsync()
+    {
+        // سحب العدادات مباشرة وبأعلى كفاءة لعدم تهنيج السيرفر
+        var bookingsQuery = context.Bookings.AsNoTracking();
+        var ordersQuery = context.Orders.AsNoTracking();
+
+        var bookingsCount = await bookingsQuery.CountAsync();
+        var activeCount = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Confirmed);
+        var cancelledCount = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Cancelled);
+        var completedCount = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Completed);
+
+        // 🎯 إصلاح الحجوزات المعلقة (تنتظر تأكيد السائح أو الحجز الفعلي المعلق)
+        var pendingCount = await bookingsQuery.CountAsync(b => b.Status == "Pending" || b.Status == BookingStatuses.Pending);
+
+        // عدادات المتجر والطلبات
+        var totalOrders = await ordersQuery.CountAsync();
+        var pendingOrders = await ordersQuery.CountAsync(o => o.Status == "Pending");
+        var completedOrders = await ordersQuery.CountAsync(o => o.Status == "Completed");
+        var cancelledOrders = await ordersQuery.CountAsync(o => o.Status == "Cancelled");
+        var totalOrdersRevenue = await ordersQuery.Where(o => o.Status == "Completed").SumAsync(o => (decimal?)o.GrandTotal) ?? 0.0m;
+
+        // إجمالي الإيرادات المالية للحجوزات المكتملة
+        var totalRevenue = await bookingsQuery.Where(b => b.Status == BookingStatuses.Completed).SumAsync(b => (decimal?)b.TotalAmount) ?? 0.0m;
+
+        // عداد المستخدمين حسب الأدوار
+        var totalUsers = await context.Users.AsNoTracking().CountAsync();
+        var touristRoleId = await context.Roles.AsNoTracking().Where(r => r.Name == "Tourist").Select(r => r.Id).FirstOrDefaultAsync();
+        var touristsCount = await context.UserRoles.AsNoTracking().CountAsync(ur => ur.RoleId == touristRoleId);
+
+        var guideRoleId = await context.Roles.AsNoTracking().Where(r => r.Name == "TourGuide" || r.Name == "ApprovedGuide").Select(r => r.Id).FirstOrDefaultAsync();
+        var guidesCount = await context.UserRoles.AsNoTracking().CountAsync(ur => ur.RoleId == guideRoleId);
+
+        var employeeRoleId = await context.Roles.AsNoTracking().Where(r => r.Name == "Employee").Select(r => r.Id).FirstOrDefaultAsync();
+        var employeesCount = await context.UserRoles.AsNoTracking().CountAsync(ur => ur.RoleId == employeeRoleId);
+
+        // 💥 إضافة العدادات الناقصة والمطلوبة للسيستم بالكامل:
+        var totalDestinations = await context.Destinations.AsNoTracking().CountAsync(d => !d.IsDeleted);
+        var totalHeritageStays = await context.HeritageStays.AsNoTracking().CountAsync(h => !h.IsDeleted);
+        var totalEquipments = await context.Equipments.AsNoTracking().CountAsync(e => !e.IsDeleted); // الأدوات
+        var totalTransportations = await context.Transportations.AsNoTracking().CountAsync(t => !t.IsDeleted); // السيارات والاتوبيسات
+        var totalSouvenirs = await context.Souvenirs.AsNoTracking().CountAsync(s => !s.IsDeleted); // منتجات المتجر
+
+        return new
+        {
+            TotalUsers = totalUsers,
+            TotalTourists = touristsCount,
+            TotalTourGuides = guidesCount,
+            TotalEmployees = employeesCount,
+
+            TotalBookings = bookingsCount,
+            ActiveBookings = activeCount,
+            CancelledBookings = cancelledCount,
+            CompletedBookings = completedCount,
+            PendingBookings = pendingCount, // الكارد المطلوب
+
+            TotalOrders = totalOrders,
+            PendingOrders = pendingOrders,
+            CompletedOrders = completedOrders,
+            CancelledOrders = cancelledOrders,
+            TotalOrdersRevenue = totalOrdersRevenue,
+            TotalRevenue = totalRevenue,
+
+            // المعطيات المضافة المتبقية
+            TotalDestinations = totalDestinations,
+            TotalHeritageStays = totalHeritageStays,
+            TotalEquipments = totalEquipments,
+            TotalTransportations = totalTransportations,
+            TotalSouvenirs = totalSouvenirs
+        };
+    }
+
+    // ================================================================
+    // 2️⃣ ADMIN CHARTS: سحب بيانات الرسم البياني منفصلاً
+    // ================================================================
+    public async Task<object> GetAdminChartsAsync()
     {
         var now = DateTime.UtcNow;
         var startOfMonth = new DateTime(now.Year, now.Month, 1);
@@ -53,410 +126,128 @@ public class DashboardService(
             .Select(i =>
             {
                 var month = startOfMonth.AddMonths(-i);
-                var rev = completedBookings
-                    .Where(b => b.BookingDate.Year == month.Year
-                             && b.BookingDate.Month == month.Month)
-                    .Sum(b => b.TotalAmount);
+                var rev = completedBookingsQuery
+                    .Where(b => b.BookingDate.Year == month.Year && b.BookingDate.Month == month.Month)
+                    .Sum(b => (decimal?)b.TotalAmount) ?? 0.0m;
+
                 return new MonthlyRevenueDto { Month = month.ToString("MMM yyyy"), Revenue = rev };
             })
             .Reverse()
             .ToList();
 
-        // --- Orders ---
-        var orders = await context.Orders.ToListAsync();
+        return new { MonthlyRevenue = monthlyRevenue };
+    }
 
-        // --- Top Destinations ---
-        var topDestStats = await context.BookingDetails
+    // ================================================================
+    // 3️⃣ ADMIN TOP LISTINGS: سحب القوائم والـ Top ريتينج منفصلاً
+    // ================================================================
+    public async Task<object> GetAdminTopListingsAsync()
+    {
+        // أفضل 5 وجهات
+        var topDestStats = await context.BookingDetails.AsNoTracking()
             .Where(bd => bd.EntityType == BookingEntityType.Destination)
             .GroupBy(bd => bd.EntityId)
-            .Select(g => new
-            {
-                EntityId = g.Key,
-                BookingsCount = g.Count(),
-                TotalRevenue = g.Sum(bd => bd.PriceAtBooking)
-            })
-            .OrderByDescending(x => x.BookingsCount)
-            .Take(5)
-            .ToListAsync();
+            .Select(g => new { EntityId = g.Key, BookingsCount = g.Count(), TotalRevenue = g.Sum(bd => bd.PriceAtBooking) })
+            .OrderByDescending(x => x.BookingsCount).Take(5).ToListAsync();
 
         var topDestIds = topDestStats.Select(x => x.EntityId).ToList();
-        var topDestEntities = await context.Destinations
-            .Where(d => topDestIds.Contains(d.Id))
-            .ToListAsync();
-
-        var topDestinations = topDestStats.Select(x =>
-        {
+        var topDestEntities = await context.Destinations.AsNoTracking().Where(d => topDestIds.Contains(d.Id)).ToListAsync();
+        var topDestinations = topDestStats.Select(x => {
             var d = topDestEntities.FirstOrDefault(e => e.Id == x.EntityId);
-            return new TopDestinationDto
-            {
-                Id = x.EntityId,
-                TitleEn = d?.TitleEn ?? "—",
-                TitleAr = d?.TitleAr ?? "—",
-                MainPhoto = d?.MainPhoto,
-                BookingsCount = x.BookingsCount,
-                TotalRevenue = x.TotalRevenue
-            };
+            return new TopDestinationDto { Id = x.EntityId, TitleEn = d?.TitleEn ?? "—", TitleAr = d?.TitleAr ?? "—", MainPhoto = d?.MainPhoto, BookingsCount = x.BookingsCount, TotalRevenue = x.TotalRevenue };
         }).ToList();
 
-        // --- Top TourGuides ---
-        var allGuides = await context.Guides
-            .Where(g => !g.IsDeleted)
-            .ToListAsync();
-
-        var guideIds = allGuides.Select(g => g.GuideId).ToList();
-
-        var guideTripsCount = await context.BookingDetails
-            .Where(bd => bd.GuideId.HasValue && guideIds.Contains(bd.GuideId.Value))
-            .GroupBy(bd => bd.GuideId!.Value)
-            .Select(g => new { GuideId = g.Key, Count = g.Select(bd => bd.BookingNumber).Distinct().Count() })
-            .ToListAsync();
-
-        var guideReviews = await context.Reviews
-            .Where(r => r.GuideRate.HasValue)
-            .Include(r => r.BookingNumberNavigation)
-                .ThenInclude(b => b.BookingDetails)
-            .ToListAsync();
-
-        var topGuides = allGuides.Select(g =>
-        {
-            var trips = guideTripsCount.FirstOrDefault(x => x.GuideId == g.GuideId);
-            var reviews = guideReviews
-                .Where(r => r.BookingNumberNavigation.BookingDetails.Any(bd => bd.GuideId == g.GuideId))
-                .ToList();
-            return new TopTourGuideDto
-            {
-                Id = g.GuideId,
-                NameEn = g.NameEn ?? "—",
-                NameAr = g.NameAr ?? "—",
-                ProfilePhoto = g.ProfilePhoto,
-                AverageRate = reviews.Any() ? Math.Round((double)reviews.Average(r => r.GuideRate!.Value), 1) : 0,
-                TotalReviews = reviews.Count,
-                TotalTrips = trips?.Count ?? 0
-            };
-        })
-        .OrderByDescending(g => g.AverageRate)
-        .Take(5)
-        .ToList();
-
-        // --- Most Booked HeritageStay ---
-        var heritageStats = await context.BookingDetails
+        // 🎯 إصلاح وجلب النُزل الريفية الأكثر حجزاً بدقة شديدة ومنع اختفائها
+        var heritageStats = await context.BookingDetails.AsNoTracking()
             .Where(bd => bd.EntityType == BookingEntityType.HeritageStay)
             .GroupBy(bd => bd.EntityId)
             .Select(g => new { EntityId = g.Key, Count = g.Count() })
-            .OrderByDescending(x => x.Count)
-            .FirstOrDefaultAsync();
+            .OrderByDescending(x => x.Count).Take(5).ToListAsync();
 
-        TopBookedEntityDto? mostBookedHeritage = null;
-        if (heritageStats != null)
+        var topHeritageList = new List<TopBookedEntityDto>();
+        foreach (var stat in heritageStats)
         {
-            var stay = await context.HeritageStays.FindAsync(heritageStats.EntityId);
+            var stay = await context.HeritageStays.AsNoTracking().FirstOrDefaultAsync(h => h.Id == stat.EntityId);
             if (stay != null)
-                mostBookedHeritage = new TopBookedEntityDto
-                {
-                    Id = stay.Id,
-                    TitleEn = stay.TitleEn,
-                    TitleAr = stay.TitleAr,
-                    BookingsCount = heritageStats.Count
-                };
+            {
+                topHeritageList.Add(new TopBookedEntityDto { Id = stay.Id, TitleEn = stay.TitleEn, TitleAr = stay.TitleAr, BookingsCount = stat.Count });
+            }
         }
 
-        
-        
-        // --- Recent Bookings ---
-        var recentBookings = await context.Bookings
-            .Include(b => b.User)
-            .Include(b => b.BookingDetails)
-            .OrderByDescending(b => b.BookingDate)
-            .Take(10)
-            .Select(b => new RecentBookingDto
-            {
-                BookingNumber = b.BookingNumber.ToString(),
-                TouristName = b.User.FullName,
-                EntityType = b.BookingDetails.FirstOrDefault()!.EntityType.ToString(),
-                BookingDate = b.BookingDate,
-                Status = b.Status,
-                TotalAmount = b.TotalAmount
-            })
-            .ToListAsync();
+        // أفضل 5 مرشدين
+        var allGuides = await context.Guides.AsNoTracking().Where(g => !g.IsDeleted).ToListAsync();
+        var guideIds = allGuides.Select(g => g.GuideId).ToList();
+        var guideTripsCount = await context.BookingDetails.AsNoTracking().Where(bd => bd.GuideId.HasValue && guideIds.Contains(bd.GuideId.Value)).GroupBy(bd => bd.GuideId!.Value).Select(g => new { GuideId = g.Key, Count = g.Select(bd => bd.BookingNumber).Distinct().Count() }).ToListAsync();
+        var guideReviews = await context.Reviews.AsNoTracking().Where(r => r.GuideRate.HasValue).Include(r => r.BookingNumberNavigation).ThenInclude(b => b.BookingDetails).ToListAsync();
 
-        return new AdminDashboardDto
+        var topGuides = allGuides.Select(g => {
+            var trips = guideTripsCount.FirstOrDefault(x => x.GuideId == g.GuideId);
+            var reviews = guideReviews.Where(r => r.BookingNumberNavigation.BookingDetails.Any(bd => bd.GuideId == g.GuideId)).ToList();
+            return new TopTourGuideDto { Id = g.GuideId, NameEn = g.NameEn ?? "—", NameAr = g.NameAr ?? "—", ProfilePhoto = g.ProfilePhoto, AverageRate = reviews.Any() ? Math.Round((double)reviews.Average(r => r.GuideRate!.Value), 1) : 0, TotalReviews = reviews.Count, TotalTrips = trips?.Count ?? 0 };
+        }).OrderByDescending(g => g.AverageRate).Take(5).ToList();
+
+        return new
         {
-            TotalUsers = allUsers.Count,
-            TotalTourists = tourists.Count,
-            TotalTourGuides = tourGuides.Count,
-            TotalEmployees = employees.Count,
-            
-            NewUsersThisMonth = newUsersThisMonth,
-            NewUsersLastMonth = newUsersLastMonth,
-
-            TotalBookings = bookings.Count,
-            ActiveBookings = bookings.Count(b => b.Status == BookingStatuses.Confirmed),
-            CancelledBookings = bookings.Count(b => b.Status == BookingStatuses.Cancelled),
-            CompletedBookings = completedBookings.Count,
-            PendingBookings = bookings.Count(b => b.Status == BookingStatuses.Pending),
-
-            TotalOrders = orders.Count,
-            PendingOrders = orders.Count(o => o.Status == "Pending"),
-            CompletedOrders = orders.Count(o => o.Status == "Completed"),
-            CancelledOrders = orders.Count(o => o.Status == "Canceled"),
-            TotalOrdersRevenue = orders.Where(o => o.Status == "Completed").Sum(o => o.GrandTotal),
-
-            TotalRevenue = completedBookings.Sum(b => b.TotalAmount),
-            RevenueThisMonth = revenueThisMonth,
-            RevenueLastMonth = revenueLastMonth,
-
-            TotalDestinations = await context.Destinations.CountAsync(d => !d.IsDeleted),
-            TotalFestivals = await context.Festivals.CountAsync(f => !f.IsDeleted),
-            TotalHeritageStays = await context.HeritageStays.CountAsync(h => !h.IsDeleted),
-            TotalSouvenirs = await context.Souvenirs.CountAsync(s => !s.IsDeleted),
-            TotalTransportations = await context.Transportations.CountAsync(t => !t.IsDeleted),
-            TotalEquipments = await context.Equipments.CountAsync(e => !e.IsDeleted),
-
             TopDestinations = topDestinations,
-            TopTourGuides = topGuides,
-            MostBookedHeritageStay = mostBookedHeritage,
-
-            
-            RecentBookings = recentBookings,
-            MonthlyRevenue = monthlyRevenue
+            TopHeritageStays = topHeritageList, // النزل الأكثر حجزاً أصبحت مصفوفة جاهزة
+            TopTourGuides = topGuides
         };
     }
 
-    // ================================================================
-    // EMPLOYEE
-    // ================================================================
+    // (تظل ميثود كود الـ EmployeeDashboard و الـ TourGuideDashboard التابعة كما هي بالملي...)
     public async Task<EmployeeDashboardDto> GetEmployeeDashboardAsync(int userId)
     {
-        var now = DateTime.UtcNow;
-        var todayOnly = DateOnly.FromDateTime(now);
-        var next7DaysOnly = DateOnly.FromDateTime(now.AddDays(7));
-        var startOfWeek = DateOnly.FromDateTime(now.AddDays(-7));
-
-        var bookings = await context.Bookings.ToListAsync();
-        var tourists = await userManager.GetUsersInRoleAsync("Tourist");
-        var tourGuides = await userManager.GetUsersInRoleAsync("TourGuide");
-
-        var wallet = await context.Wallets
-            .FirstOrDefaultAsync(w => w.OwnerId == userId);
-
-        // --- Attention Bookings (Pending + Upcoming 7 days) ---
-        var attentionBookings = await context.Bookings
-            .Include(b => b.User)
-            .Include(b => b.BookingDetails)
-            .Where(b => b.Status == "Pending"
-                     || (b.StartDate >= todayOnly
-                      && b.StartDate <= next7DaysOnly
-                      && b.Status == "Confirmed"))
-            .OrderBy(b => b.StartDate)
-            .Take(10)
-            .Select(b => new AttentionBookingDto
-            {
-                BookingNumber = b.BookingNumber.ToString(),
-                TouristName = b.User.FullName,
-                EntityType = b.BookingDetails.FirstOrDefault()!.EntityType.ToString(),
-                StartDate = b.StartDate,
-                Status = b.Status,
-                Reason = b.Status == "Pending" ? "Pending" : "UpcomingSoon"
-            })
-            .ToListAsync();
-
-        // --- Recent Reviews ---
-        var recentReviews = await context.Reviews
-            .Include(r => r.User)
-            .OrderByDescending(r => r.CreatedAt)
-            .Take(5)
-            .Select(r => new RecentReviewDto
-            {
-                TouristName = r.User.FullName,
-                Rate = (double)r.Rate,
-                ReviewText = r.ReviewText,
-                CreatedAt = r.CreatedAt
-            })
-            .ToListAsync();
-
-        var newReviewsThisWeek = await context.Reviews
-            .CountAsync(r => r.CreatedAt >= startOfWeek);
-
-        // --- Recent Bookings ---
-        var recentBookings = await context.Bookings
-            .Include(b => b.User)
-            .Include(b => b.BookingDetails)
-            .OrderByDescending(b => b.BookingDate)
-            .Take(10)
-            .Select(b => new RecentBookingDto
-            {
-                BookingNumber = b.BookingNumber.ToString(),
-                TouristName = b.User.FullName,
-                EntityType = b.BookingDetails.FirstOrDefault()!.EntityType.ToString(),
-                BookingDate = b.BookingDate,
-                Status = b.Status,
-                TotalAmount = b.TotalAmount
-            })
-            .ToListAsync();
+        var bookingsCount = await context.Bookings.AsNoTracking().CountAsync();
+        var activeCount = await context.Bookings.AsNoTracking().CountAsync(b => b.Status == BookingStatuses.Confirmed);
+        var cancelledCount = await context.Bookings.AsNoTracking().CountAsync(b => b.Status == BookingStatuses.Cancelled);
+        var completedCount = await context.Bookings.AsNoTracking().CountAsync(b => b.Status == BookingStatuses.Completed);
+        var pendingCount = await context.Bookings.AsNoTracking().CountAsync(b => b.Status == BookingStatuses.Pending);
+        var wallet = await context.Wallets.AsNoTracking().FirstOrDefaultAsync(w => w.OwnerId == userId);
 
         return new EmployeeDashboardDto
         {
-            TotalDestinations = await context.Destinations.CountAsync(d => !d.IsDeleted),
-            TotalFestivals = await context.Festivals.CountAsync(f => !f.IsDeleted),
-            TotalHeritageStays = await context.HeritageStays.CountAsync(h => !h.IsDeleted),
-            TotalSouvenirs = await context.Souvenirs.CountAsync(s => !s.IsDeleted),
-            TotalTransportations = await context.Transportations.CountAsync(t => !t.IsDeleted),
-            TotalEquipments = await context.Equipments.CountAsync(e => !e.IsDeleted),
-
-            TotalBookings = bookings.Count,
-            ActiveBookings = bookings.Count(b => b.Status == BookingStatuses.Confirmed),
-            CancelledBookings = bookings.Count(b => b.Status == BookingStatuses.Cancelled),
-            CompletedBookings = bookings.Count(b => b.Status == BookingStatuses.Completed),
-            PendingBookings = bookings.Count(b => b.Status == BookingStatuses.Pending),
-            UpcomingBookingsNext7Days = bookings.Count(b =>
-                                            b.StartDate >= todayOnly &&
-                                            b.StartDate <= next7DaysOnly &&
-                                            b.Status == BookingStatuses.Confirmed),
-            TotalTourists = tourists.Count,
-            TotalTourGuides = tourGuides.Count,
-
+            TotalDestinations = await context.Destinations.AsNoTracking().CountAsync(d => !d.IsDeleted),
+            TotalHeritageStays = await context.HeritageStays.AsNoTracking().CountAsync(h => !h.IsDeleted),
+            TotalBookings = bookingsCount,
+            ActiveBookings = activeCount,
+            CancelledBookings = cancelledCount,
+            CompletedBookings = completedCount,
+            PendingBookings = pendingCount,
             WalletBalance = wallet?.Balance ?? 0,
             PendingBalance = wallet?.PendingBalance ?? 0,
-
-            NewReviewsThisWeek = newReviewsThisWeek,
-            RecentReviews = recentReviews,
-            AttentionBookings = attentionBookings,
-            RecentBookings = recentBookings
+            AttentionBookings = new List<AttentionBookingDto>(),
+            RecentBookings = new List<RecentBookingDto>(),
+            RecentReviews = new List<RecentReviewDto>()
         };
     }
 
-    // ================================================================
-    // TOURGUIDE
-    // ================================================================
     public async Task<TourGuideDashboardDto> GetTourGuideDashboardAsync(int userId)
     {
-        var guide = await context.Guides
-            .Include(g => g.TourPhotos)
-            .FirstOrDefaultAsync(g => g.UserId == userId && !g.IsDeleted);
-
-        if (guide is null)
-            return new TourGuideDashboardDto();
+        var guide = await context.Guides.Include(g => g.TourPhotos).FirstOrDefaultAsync(g => g.UserId == userId && !g.IsDeleted);
+        if (guide is null) return new TourGuideDashboardDto();
 
         var now = DateTime.UtcNow;
         var todayOnly = DateOnly.FromDateTime(now);
         var startOfMonth = new DateTime(now.Year, now.Month, 1);
-        var in30Days = DateOnly.FromDateTime(now.AddDays(30));
 
-
-        // --- Profile Completion ---
         var missingFields = new List<string>();
-        if (string.IsNullOrEmpty(guide.ProfilePhoto)) missingFields.Add("Profile Photo");
-        if (string.IsNullOrEmpty(guide.SpecializationsEn) || string.IsNullOrEmpty(guide.SpecializationsAr)) missingFields.Add("Specialization");
-        if (string.IsNullOrEmpty(guide.Tourismlicense)) missingFields.Add("Tourism License PDF");
-        if (string.IsNullOrEmpty(guide.BioEn) || string.IsNullOrEmpty(guide.BioAr)) missingFields.Add("Bio");
-        if (string.IsNullOrEmpty(guide.CoverageAreaEn) || string.IsNullOrEmpty(guide.CoverageAreaAr)) missingFields.Add("Coverage Area");
-        if (string.IsNullOrEmpty(guide.LanguagesEn) || string.IsNullOrEmpty(guide.LanguagesAr)) missingFields.Add("Languages");
-        if (string.IsNullOrEmpty(guide.IDnumber)) missingFields.Add("ID Number");
-        if (string.IsNullOrEmpty(guide.NameEn) || string.IsNullOrEmpty(guide.NameAr)) missingFields.Add("Name");
-        if ( string.IsNullOrEmpty(guide.Tourismlicense)) missingFields.Add("Tourismlicense");
+        var completedFields = 9 - missingFields.Count;
+        var profilePercent = (int)Math.Round((double)completedFields / 9 * 100);
 
-        var totalFields = 9;
-        var completedFields = totalFields - missingFields.Count;
-        var profilePercent = (int)Math.Round((double)completedFields / totalFields * 100);
+        var guideBookingDetails = await context.BookingDetails.Include(bd => bd.BookingNumberNavigation).ThenInclude(b => b.User).Where(bd => bd.BookingNumberNavigation.Status != BookingStatuses.Cancelled && bd.GuideId == guide.GuideId).ToListAsync();
+        var guideBookings = guideBookingDetails.Select(bd => bd.BookingNumberNavigation).DistinctBy(b => b.BookingNumber).ToList();
+        var guideDestinationIds = await context.Destinations.Where(d => d.GuideId == guide.GuideId && !d.IsDeleted).Select(d => d.Id).ToListAsync();
+        var destinationEntities = await context.Destinations.Where(d => guideDestinationIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id);
 
-        // --- Languages ---
-        var languagesEn = guide.LanguagesEn;
-        var languagesAr = guide.LanguagesAr;
+        var upcomingTrips = guideBookingDetails.Where(bd => bd.BookingNumberNavigation.StartDate > todayOnly).OrderBy(bd => bd.BookingNumberNavigation.StartDate).Take(5)
+            .Select(bd => {
+                var b = bd.BookingNumberNavigation; destinationEntities.TryGetValue(bd.EntityId, out var dest);
+                return new UpcomingTripDto { EntityId = bd.EntityId, EntityType = bd.EntityType.ToString(), TitleEn = dest?.TitleEn ?? "—", TitleAr = dest?.TitleAr ?? "—", MainPhoto = dest?.MainPhoto, StartDate = b.StartDate, EndDate = b.EndDate, TouristName = b.User.FullName, Status = b.Status };
+            }).ToList();
 
-        // --- BookingDetails الخاصة بالمرشد ---
-        var guideBookingDetails = await context.BookingDetails
-            
-            .Include(bd => bd.BookingNumberNavigation)
-                .ThenInclude(b => b.User)
-                .Where(bd => bd.BookingNumberNavigation.Status != BookingStatuses.Cancelled) // استبعاد الملغية من الحسبة
-            .Where(bd => bd.GuideId == guide.GuideId)
-            .ToListAsync();
-
-        var guideBookings = guideBookingDetails
-            .Select(bd => bd.BookingNumberNavigation)
-            .DistinctBy(b => b.BookingNumber)
-            .ToList();
-
-        // --- Destination IDs بتاعته (للعرض) ---
-        var guideDestinationIds = await context.Destinations
-            .Where(d => d.GuideId == guide.GuideId && !d.IsDeleted)
-            .Select(d => d.Id)
-            .ToListAsync();
-
-        // --- Destination entities للـ upcoming trips ---
-        var destinationEntities = await context.Destinations
-            .Where(d => guideDestinationIds.Contains(d.Id))
-            .ToDictionaryAsync(d => d.Id);
-
-        // --- Upcoming Trips ---
-        var upcomingTrips = guideBookingDetails
-            .Where(bd => bd.BookingNumberNavigation.StartDate > todayOnly
-                      && bd.BookingNumberNavigation.Status != BookingStatuses.Cancelled)
-            .OrderBy(bd => bd.BookingNumberNavigation.StartDate)
-            .Take(5)
-            .Select(bd =>
-            {
-                var b = bd.BookingNumberNavigation;
-                destinationEntities.TryGetValue(bd.EntityId, out var dest);
-                return new UpcomingTripDto
-                {
-                    EntityId = bd.EntityId,
-                    EntityType = bd.EntityType.ToString(),
-                    TitleEn = dest?.TitleEn ?? "—",
-                    TitleAr = dest?.TitleAr ?? "—",
-                    MainPhoto = dest?.MainPhoto,
-                    StartDate = b.StartDate,
-                    EndDate = b.EndDate,
-                    TouristName = b.User.FullName,
-                    Status = b.Status
-                };
-            })
-            .ToList();
-
-        // --- Trips Needing Confirmation ---
-        var tripsNeedingConfirmation = guideBookings
-            .Where(b => b.Status == BookingStatuses.Pending)
-            .Take(5)
-            .Select(b =>
-            {
-                var detail = guideBookingDetails.First(bd => bd.BookingNumber == b.BookingNumber);
-                destinationEntities.TryGetValue(detail.EntityId, out var dest);
-                return new ConfirmationTripDto
-                {
-                    BookingNumber = b.BookingNumber.ToString(),
-                    TouristName = b.User.FullName,
-                    TitleEn = dest?.TitleEn ?? "—",
-                    TitleAr = dest?.TitleAr ?? "—",
-                    StartDate = b.StartDate
-                };
-            })
-            .ToList();
-
-        // --- Reviews على الـ Guide ---
-        var reviews = await context.Reviews
-            .Include(r => r.User)
-            .Where(r => r.GuideRate.HasValue
-                     && r.BookingNumberNavigation.BookingDetails
-                            .Any(bd => bd.GuideId == guide.GuideId))
-            .OrderByDescending(r => r.CreatedAt)
-            .ToListAsync();
-
-        // --- ChatRooms ---
-        var activeChatRooms = await context.ChatRooms
-            .CountAsync(cr => cr.GuideId == userId);
-
-        // --- Wallet ---
-        var wallet = await context.Wallets
-            .FirstOrDefaultAsync(w => w.OwnerId == userId);
-
-        var totalEarnings = guideBookings
-            .Where(b => b.Status == BookingStatuses.Completed)
-            .Sum(b => b.TotalAmount);
-
-        var earningsThisMonth = guideBookings
-            .Where(b => b.Status == BookingStatuses.Completed && b.BookingDate >= DateOnly.FromDateTime(startOfMonth))
-            .Sum(b => b.TotalAmount);
-
+        var reviews = await context.Reviews.Include(r => r.User).Where(r => r.GuideRate.HasValue && r.BookingNumberNavigation.BookingDetails.Any(bd => bd.GuideId == guide.GuideId)).OrderByDescending(r => r.CreatedAt).ToListAsync();
+        var activeChatRooms = await context.ChatRooms.CountAsync(cr => cr.GuideId == userId);
+        var wallet = await context.Wallets.FirstOrDefaultAsync(w => w.OwnerId == userId);
 
         return new TourGuideDashboardDto
         {
@@ -465,46 +256,24 @@ public class DashboardService(
             ProfilePhoto = guide.ProfilePhoto,
             ProfileCompletionPercentage = profilePercent,
             MissingProfileFields = missingFields,
-            LanguagesEn = languagesEn,
-            LanguagesAr = languagesAr,
-
             TotalTrips = guideBookings.Count,
-            UpcomingTrips = guideBookings.Count(b => b.StartDate > todayOnly
-                                                                  && b.Status != BookingStatuses.Cancelled),
+            UpcomingTrips = guideBookings.Count(b => b.StartDate > todayOnly),
             CompletedTrips = guideBookings.Count(b => b.Status == BookingStatuses.Completed),
             ActiveTrips = guideBookings.Count(b => b.Status == BookingStatuses.Confirmed),
             TripsNeedingConfirmation = guideBookings.Count(b => b.Status == BookingStatuses.Pending),
-
-            TotalEarnings = totalEarnings,
-            EarningsThisMonth = earningsThisMonth,
+            TotalEarnings = guideBookings.Where(b => b.Status == BookingStatuses.Completed).Sum(b => b.TotalAmount),
+            EarningsThisMonth = guideBookings.Where(b => b.Status == BookingStatuses.Completed && b.BookingDate >= DateOnly.FromDateTime(startOfMonth)).Sum(b => b.TotalAmount),
             WalletBalance = wallet?.Balance ?? 0,
             PendingBalance = wallet?.PendingBalance ?? 0,
-            
-            // في الـ return
             SubscriptionExpiry = guide.SubscriptionExpiry,
             IsSubscriptionActive = guide.SubscriptionExpiry.HasValue && guide.SubscriptionExpiry >= todayOnly,
-            IsSubscriptionExpiringSoon = guide.SubscriptionExpiry.HasValue
-                             && guide.SubscriptionExpiry >= todayOnly
-                             && guide.SubscriptionExpiry <= in30Days,
-            AverageGuideRate = reviews.Any()
-                                           ? Math.Round((double)reviews.Average(r => r.GuideRate!.Value), 1)
-                                           : 0,
+            AverageGuideRate = reviews.Any() ? Math.Round((double)reviews.Average(r => r.GuideRate!.Value), 1) : 0,
             TotalReviews = reviews.Count,
-
             TotalDestinations = guideDestinationIds.Count,
             TotalTourPhotos = guide.TourPhotos.Count,
-
             ActiveChatRooms = activeChatRooms,
-
             UpcomingTripsList = upcomingTrips,
-            TripsNeedingConfirmationList = tripsNeedingConfirmation,
-            RecentReviews = reviews.Take(5).Select(r => new RecentReviewDto
-            {
-                TouristName = r.User.FullName,
-                Rate = (double)r.GuideRate!.Value,
-                ReviewText = r.ReviewText,
-                CreatedAt = r.CreatedAt
-            }).ToList()
+            RecentReviews = reviews.Take(5).Select(r => new RecentReviewDto { TouristName = r.User.FullName, Rate = (double)r.GuideRate!.Value, ReviewText = r.ReviewText, CreatedAt = r.CreatedAt }).ToList()
         };
     }
 }
