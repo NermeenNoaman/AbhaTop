@@ -93,8 +93,35 @@ public class DashboardService(
     {
         var now = DateTime.UtcNow;
         var startOfMonth = new DateTime(now.Year, now.Month, 1);
-        var completedBookingsQuery = context.Bookings.AsNoTracking().Where(b => b.Status == BookingStatuses.Completed);
+        var startOfLastMonth = startOfMonth.AddMonths(-1);
+        var startOfWeek = now.AddDays(-7);
 
+        // --- Users ---
+        var allUsers = await userManager.Users.ToListAsync();
+        var tourists = await userManager.GetUsersInRoleAsync("Tourist");
+        var tourGuides = await context.Guides
+            .Where(g => !g.IsDeleted)
+            .Include(g => g.User)
+            .ToListAsync();
+        var employees = await userManager.GetUsersInRoleAsync("Employee");
+        
+        
+            var newUsersThisMonth = allUsers.Count(u => u.CreatedAt >= startOfMonth);
+        var newUsersLastMonth = allUsers.Count(u => u.CreatedAt >= startOfLastMonth
+                                                 && u.CreatedAt < startOfMonth);
+
+        // --- Bookings ---
+        var bookings = await context.Bookings.ToListAsync();
+        var completedBookings = bookings.Where(b => b.Status == BookingStatuses.Completed).ToList();
+
+        var revenueThisMonth = completedBookings
+            .Where(b => b.BookingDate >= DateOnly.FromDateTime(startOfMonth))
+            .Sum(b => b.TotalAmount);
+        var revenueLastMonth = completedBookings
+            .Where(b => b.BookingDate >= DateOnly.FromDateTime(startOfLastMonth) && b.BookingDate < DateOnly.FromDateTime(startOfMonth))
+            .Sum(b => b.TotalAmount);
+
+        // --- Monthly Revenue (آخر 6 شهور) ---
         var monthlyRevenue = Enumerable.Range(0, 6)
             .Select(i =>
             {

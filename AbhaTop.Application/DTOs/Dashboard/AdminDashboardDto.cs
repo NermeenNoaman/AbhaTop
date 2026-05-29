@@ -16,6 +16,7 @@ public class AdminDashboardDto
     public int ActiveBookings { get; set; }
     public int CancelledBookings { get; set; }
     public int CompletedBookings { get; set; }
+    public int PendingBookings { get; set; }
 
     // === الأوردرات (السوفينير شوب) ===
     public int TotalOrders { get; set; }
@@ -42,8 +43,7 @@ public class AdminDashboardDto
     public List<TopTourGuideDto> TopTourGuides { get; set; } = [];
     public TopBookedEntityDto? MostBookedHeritageStay { get; set; }
 
-    // === System Alerts ===
-    public List<SystemSettingAlertDto> SystemAlerts { get; set; } = [];
+    
 
     // === Lists ===
     public List<RecentBookingDto> RecentBookings { get; set; } = [];
