@@ -3,11 +3,9 @@ using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Domain.QueryParameters;
 using AbhaTop.Infrastructure.Data;
-using AbhaTop.Infrastructure.Repositories;
 using AutoMapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace AbhaTop.API.Controllers
@@ -47,21 +45,17 @@ namespace AbhaTop.API.Controllers
                 PageSize = parameters.PageSize
             };
 
-
             return Ok(result);
         }
 
-       
-
         [HttpPost]
         [Authorize(Roles = "Admin,Employee")]
-        public async Task<IActionResult> Create([FromForm] CreateTransportationDTO dto) // استخدام [FromForm]
+        public async Task<IActionResult> Create([FromForm] CreateTransportationDTO dto)
         {
             var transportation = _mapper.Map<Transportation>(dto);
 
             if (dto.File != null)
             {
-                // رفع الصورة للمجلد المحلي (SmarterASP)
                 transportation.MainImage = await _fileUploadService.UploadImageAsync(dto.File);
             }
 
@@ -71,18 +65,29 @@ namespace AbhaTop.API.Controllers
 
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin,Employee")]
-        public async Task<IActionResult> Update(int id, [FromForm] UpdateTransportationDTO dto) // استخدام [FromForm]
+        public async Task<IActionResult> Update(int id, [FromForm] UpdateTransportationDTO dto)
         {
             var transportation = await _repository.GetByIdAsync(id);
             if (transportation == null || transportation.IsDeleted)
                 return NotFound($"Transportation with ID {id} not found.");
 
+            string oldImagePath = transportation.MainImage;
+
             _mapper.Map(dto, transportation);
 
             if (dto.File != null)
             {
-                // تحديث الصورة لو المسؤول رفع صورة جديدة
+                // تنظيف صورة السيارة القديمة من السيرفر فوري قبل وضع الجديدة
+                if (!string.IsNullOrEmpty(oldImagePath))
+                {
+                    await _fileUploadService.DeleteImageAsync(oldImagePath);
+                }
+
                 transportation.MainImage = await _fileUploadService.UploadImageAsync(dto.File);
+            }
+            else
+            {
+                transportation.MainImage = oldImagePath; // حماية الرابط الأصلي من المسح العشوائي
             }
 
             _repository.Update(transportation);
@@ -97,10 +102,17 @@ namespace AbhaTop.API.Controllers
             if (transportation == null || transportation.IsDeleted)
                 return NotFound($"Transportation with ID {id} not found.");
 
-            transportation.IsDeleted = true;
-            _repository.Update(transportation);
+            // 🎯 تنظيف السيرفر فيزيائياً من صورة السيارة المحذوفة فوراً
+            if (!string.IsNullOrEmpty(transportation.MainImage))
+            {
+                await _fileUploadService.DeleteImageAsync(transportation.MainImage);
+            }
 
-            return Ok(new { Message = "Transportation deleted successfully." });
+            transportation.IsDeleted = true;
+            transportation.MainImage = null; // تصفير الحقل في قاعدة البيانات مية في المية
+
+            _repository.Update(transportation);
+            return Ok(new { Message = "Transportation deleted successfully and its image asset purged." });
         }
 
         [HttpGet("deleted")]
@@ -132,4 +144,4 @@ namespace AbhaTop.API.Controllers
             return Ok(new { Message = "Transportation restored successfully." });
         }
     }
-    }
+}

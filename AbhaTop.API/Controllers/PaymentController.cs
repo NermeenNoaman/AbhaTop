@@ -1,4 +1,9 @@
-﻿using AbhaTop.Domain.Models.Entities;
+﻿using AbhaTop.Application.DTOs;
+using AbhaTop.Application.DTOs.Bookings;
+using AbhaTop.Domain.Interfaces;
+using AbhaTop.Domain.Models;
+using AbhaTop.Domain.Models.Entities;
+using AbhaTop.Domain.QueryParameters;
 using AbhaTop.Infrastructure.Data;
 using AbhaTop.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -128,6 +133,9 @@ namespace AbhaTop.API.Controllers
                         var currentUser = await _context.Users.FindAsync(userId);
                         if (currentUser == null) return BadRequest("User not found.");
 
+                        string globalMailSubject = "";
+                        string globalMailBody = "";
+
                         if (type == "GuideSubscription")
                         {
                             var guide = await _context.Guides.FirstOrDefaultAsync(g => g.GuideId == referenceId);
@@ -150,7 +158,6 @@ namespace AbhaTop.API.Controllers
 
                             if (booking == null) return NotFound("Booking not found");
 
-                            // 🔥 التعديل السحري: الحجز يتحول تلقائياً إلى Confirmed لأن الدفع نجح مية في المية
                             booking.Status = "Confirmed";
 
                             _context.Invoices.Add(new Invoice
@@ -174,7 +181,6 @@ namespace AbhaTop.API.Controllers
 
                             await _context.SaveChangesAsync();
 
-                            // حساب العوائد المالية واحتجاز صافي ربح المرشد في الـ PendingBalance ديناميكياً
                             var systemSettings = await _context.SystemSettings.FirstOrDefaultAsync();
                             decimal commissionRate = systemSettings != null ? systemSettings.CommissionRate : 20.00m;
 
@@ -199,12 +205,8 @@ namespace AbhaTop.API.Controllers
                                 }
                             }
 
-                            // إرسال الإيميلات التنبيهية
                             if (!string.IsNullOrEmpty(currentUser.Email))
                             {
-                                string mailSubject = "";
-                                string mailBody = "";
-
                                 if (firstDetail != null && firstDetail.EntityType == BookingEntityType.Destination)
                                 {
                                     var destination = await _context.Destinations
@@ -216,102 +218,58 @@ namespace AbhaTop.API.Controllers
                                     string guideName = destination?.Guide != null ? destination.Guide.NameAr : "المرشد المعتمد للمجموعة";
                                     string location = destination != null ? destination.LocationAr : "أبها";
 
-                                    // إيميل السائح
-                                    mailSubject = $"✨ جاهز للمغامرة؟ تم تأكيد حجز رحلتك رقم #{booking.BookingNumber}";
-                                    mailBody = $@"
-                                        <div style='direction: rtl; font-family: Arial, sans-serif; padding: 25px; border: 1px solid #e2e8f0; max-width: 600px; margin: auto; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); background-color: #ffffff;'>
+                                    globalMailSubject = $"✨ جاهز للمغامرة؟ تم تأكيد حجز رحلتك رقم #{booking.BookingNumber}";
+                                    globalMailBody = $@"
+                                        <div style='direction: rtl; font-family: Arial, sans-serif; padding: 25px; border: 1px solid #e2e8f0; max-width: 600px; margin: auto; border-radius: 16px; background-color: #ffffff;'>
                                             <div style='text-align: center; margin-bottom: 20px; border-bottom: 3px solid #38bdf8; padding-bottom: 15px;'>
                                                 <h2 style='color: #0284c7; margin: 5px 0;'>ربط الأحزمة وتجهيز الشنط! 🎒✈️</h2>
-                                                <p style='color: #64748b; font-size: 14px; margin: 5px 0;'>تمت عملية الدفع بنجاح ورحلتك القادمة أصبحت مؤكدة</p>
                                             </div>
                                             <p style='font-size: 16px;'>مرحباً يا <b>{currentUser.FullName}</b>،</p>
-                                            <p style='color: #334155; line-height: 1.6;'>يسعدنا جداً اختيارك لمنصة أبها توب السياحية لتنظيم يومك. لقد قمنا بتأكيد حجز مقعدك في الجولة السياحية المميزة <b>({destTitle})</b>، وإليك تفاصيل انطلاق المغامرة:</p>
+                                            <p>لقد قمنا بتأكيد حجز مقعدك في الجولة السياحية المميزة <b>({destTitle})</b>:</p>
                                             <div style='background: #f0f9ff; padding: 18px; border-radius: 12px; margin: 20px 0; border: 1px solid #bae6fd;'>
-                                                <h3 style='color: #0369a1; margin-top: 0; border-bottom: 1px solid #bae6fd; padding-bottom: 8px; font-size: 16px;'>🗺️ تفاصيل الرحلة البرية والسياحية:</h3>
-                                                <p style='margin: 8px 0;'><b>رقم الحجز المرجعي:</b> #{booking.BookingNumber}</p>
-                                                <p style='margin: 8px 0;'><b>تاريخ انطلاق الجولة:</b> {booking.StartDate.ToString("yyyy-MM-dd")}</p>
-                                                <p style='margin: 8px 0;'><b>تاريخ العودة والانتهاء:</b> {booking.EndDate.ToString("yyyy-MM-dd")}</p>
-                                                <p style='margin: 8px 0;'><b>كابتن وموجه الرحلة:</b> {guideName}</p>
-                                                <p style='margin: 8px 0;'><b>نقطة التجمع والاتطلاق الأساسية:</b> {location}</p>
-                                                <p style='margin: 8px 0;'><b>عدد أفراد المجموعة المحجوز لهم:</b> {firstDetail.NoOfAdults} بالغين، و {firstDetail.NoOfChildren} أطفال</p>
+                                                <p><b>رقم الحجز المرجعي:</b> #{booking.BookingNumber}</p>
+                                                <p><b>تاريخ انطلاق الجولة:</b> {booking.StartDate.ToString("yyyy-MM-dd")}</p>
+                                                <p><b>كابتن وموجه الرحلة:</b> {guideName}</p>
+                                                <p><b>نقطة التجمع:</b> {location}</p>
+                                                <p><b>عدد الأفراد:</b> {firstDetail.NoOfAdults} بالغين، و {firstDetail.NoOfChildren} أطفال</p>
                                                 <hr style='border: none; border-top: 1px solid #bae6fd; margin: 12px 0;' />
-                                                <p style='font-size: 18px; color: #0369a1; margin: 0; font-weight: bold;'>💰 الإجمالي الكلي المدفوع: {booking.TotalAmount} ريال سعودي</p>
+                                                <p style='font-size: 18px; color: #0369a1; margin: 0; font-weight: bold;'>💰 الإجمالي المدفوع: {booking.TotalAmount} ريال سعودي</p>
                                             </div>
-                                            <div style='background: #f0fdf4; padding: 15px; border-radius: 10px; border: 1px solid #bbf7d0; text-align: center;'>
-                                                <p style='margin: 0; color: #166534; font-weight: bold;'>💡 نصيحة أبها توب: يرجى التواجد في نقطة التجمع قبل الانطلاق بنصف ساعة، والتواصل مع الكابتن عبر الشات لأي استفسارات إضافية.</p>
-                                            </div>
-                                            <p style='text-align: center; color: #94a3b8; font-size: 11px; margin-top: 25px;'>رحلة سعيدة نتمناها لك - فريق دعم أبها توب</p>
                                         </div>";
-
-                                    // إرسال إيميل تنبيهي فوري للمرشد السياحي المشرف على هذه الرحلة
-                                    if (destination?.Guide?.User != null && !string.IsNullOrEmpty(destination.Guide.User.Email))
-                                    {
-                                        string guideSubject = $"🎒 حجز جديد مؤكد في رحلتك: {destTitle}";
-                                        string guideBody = $@"
-                                            <div style='direction: rtl; font-family: Arial, sans-serif; padding: 25px; border: 1px solid #e2e8f0; max-width: 600px; margin: auto; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); background-color: #ffffff;'>
-                                                <div style='text-align: center; margin-bottom: 20px; border-bottom: 3px solid #0284c7; padding-bottom: 15px;'>
-                                                    <h2 style='color: #0284c7; margin: 5px 0;'>مرحباً كابتن {destination.Guide.User.FullName} 👋</h2>
-                                                    <p style='color: #64748b; font-size: 14px; margin: 5px 0;'>تم انضمام سائح جديد لمجموعتك بنجاح</p>
-                                                </div>
-                                                <p style='font-size: 15px;'>نود إعلامك بأن السائح <b>{currentUser.FullName}</b> قد أتم حجز وسداد رسوم الرحلة السياحية الخاصة بك <b>({destTitle})</b>.</p>
-                                                <div style='background: #f8fafc; padding: 15px; border-radius: 12px; margin: 20px 0; border: 1px solid #cbd5e1;'>
-                                                    <p style='margin: 6px 0;'><b>رقم الحجز المرجعي:</b> #{booking.BookingNumber}</p>
-                                                    <p style='margin: 6px 0;'><b>تاريخ بدء الجولة:</b> {booking.StartDate.ToString("yyyy-MM-dd")}</p>
-                                                    <p style='margin: 6px 0;'><b>تاريخ انتهاء الجولة:</b> {booking.EndDate.ToString("yyyy-MM-dd")}</p>
-                                                    <p style='margin: 6px 0;'><b>عدد أفراد عائلة السائح:</b> {firstDetail.NoOfAdults} بالغين، و {firstDetail.NoOfChildren} أطفال</p>
-                                                </div>
-                                                <div style='background: #fffbeb; padding: 12px; border-radius: 10px; border: 1px solid #fef3c7; text-align: center;'>
-                                                    <p style='margin: 0; color: #b45309; font-weight: bold;'>💡 يرجى الدخول على لوحة التحكم الخاصة بك لبدء التنسيق وتحديد نقطة التجمع مع السائح عبر نظام الشات الآمن للمنصة.</p>
-                                                </div>
-                                                <p style='text-align: center; color: #94a3b8; font-size: 11px; margin-top: 25px;'>منصة أبها توب السياحية</p>
-                                            </div>";
-
-                                        _ = _emailService.SendEmailAsync(destination.Guide.User.Email, guideSubject, guideBody);
-                                    }
                                 }
                                 else if (firstDetail != null && firstDetail.EntityType == BookingEntityType.HeritageStay)
                                 {
                                     var heritageStay = await _context.HeritageStays.FirstOrDefaultAsync(h => h.Id == firstDetail.EntityId);
                                     string stayTitle = heritageStay != null ? heritageStay.TitleAr : "النزل الريفي التراثي";
                                     string stayLocation = heritageStay != null ? heritageStay.LocationAr : "عسير";
-                                    int maxGuests = heritageStay != null ? heritageStay.MaxGuests : 4;
 
-                                    mailSubject = $"🏡 أهلاً بك في بيتك التراثي الثاني! تم تأكيد إقامتك رقم #{booking.BookingNumber}";
-                                    mailBody = $@"
-                                        <div style='direction: rtl; font-family: Arial, sans-serif; padding: 25px; border: 1px solid #e2e8f0; max-width: 600px; margin: auto; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); background-color: #ffffff;'>
+                                    globalMailSubject = $"🏡 أهلاً بك في بيتك الثاني! تم تأكيد إقامتك رقم #{booking.BookingNumber}";
+                                    globalMailBody = $@"
+                                        <div style='direction: rtl; font-family: Arial, sans-serif; padding: 25px; border: 1px solid #e2e8f0; max-width: 600px; margin: auto; border-radius: 16px; background-color: #ffffff;'>
                                             <div style='text-align: center; margin-bottom: 20px; border-bottom: 3px solid #22c55e; padding-bottom: 15px;'>
                                                 <h2 style='color: #22c55e; margin: 5px 0;'>الاسترخاء والهدوء بانتظارك! 🏡🌿</h2>
-                                                <p style='color: #64748b; font-size: 14px; margin: 5px 0;'>تم تأكيد عملية الدفع وتأمين حجز النُزل بالكامل لكم</p>
                                             </div>
                                             <p style='font-size: 16px;'>مرحباً يا <b>{currentUser.FullName}</b>،</p>
-                                            <p style='color: #334155; line-height: 1.6;'>نشكرك على إتمام الدفع الإلكتروني. يسعدنا تأكيد إقامتك الاسترخائية الساحرة في قلب الطبيعة التراثية لنُزل <b>({stayTitle})</b>. جهزنا لكم الأجواء لتستمتعوا بعبق الماضي الجميل:</p>
+                                            <p>يسعدنا تأكيد إقامتك الاسترخائية في نُزل <b>({stayTitle})</b>:</p>
                                             <div style='background: #f0fdf4; padding: 18px; border-radius: 12px; margin: 20px 0; border: 1px solid #bbf7d0;'>
-                                                <h3 style='color: #166534; margin-top: 0; border-bottom: 1px solid #bbf7d0; padding-bottom: 8px; font-size: 16px;'>📋 تفاصيل الإقامة الفندقية والتراثية:</h3>
-                                                <p style='margin: 8px 0;'><b>رقم الحجز المرجعي للطلب:</b> #{booking.BookingNumber}</p>
-                                                <p style='margin: 8px 0;'><b>تاريخ تسجيل الوصول (Check-In):</b> {booking.StartDate.ToString("yyyy-MM-dd")} </p>
-                                                <p style='margin: 8px 0;'><b>تاريخ تسجيل المغادرة (Check-Out):</b> {booking.EndDate.ToString("yyyy-MM-dd")} </p>
-                                                <p style='margin: 8px 0;'><b>عنوان وموقع النُزل الريفي:</b> {stayLocation}</p>
-                                                <p style='margin: 8px 0;'><b>الحد الأقصى المسموح به للزوار بالنُزل:</b> {maxGuests} أفراد</p>
-                                                <p style='margin: 8px 0;'><b>تفاصيل أعداد ضيوفنا الكرام:</b> {firstDetail.NoOfAdults} بالغين، و {firstDetail.NoOfChildren} أطفال</p>
+                                                <p><b>رقم الحجز المرجعي:</b> #{booking.BookingNumber}</p>
+                                                <p><b>تاريخ تسجيل الوصول:</b> {booking.StartDate.ToString("yyyy-MM-dd")}</p>
+                                                <p><b>تاريخ تسجيل المغادرة:</b> {booking.EndDate.ToString("yyyy-MM-dd")}</p>
+                                                <p><b>الموقع:</b> {stayLocation}</p>
                                                 <hr style='border: none; border-top: 1px solid #bbf7d0; margin: 12px 0;' />
-                                                <p style='font-size: 18px; color: #166534; margin: 0; font-weight: bold;'>💰 الإجمالي الكلي المسدد: {booking.TotalAmount} ريال سعودي</p>
+                                                <p style='font-size: 18px; color: #166534; margin: 0; font-weight: bold;'>💰 الإجمالي المدفوع: {booking.TotalAmount} ريال سعودي</p>
                                             </div>
-                                            <div style='background: #fffbeb; padding: 15px; border-radius: 10px; border: 1px solid #fef3c7; text-align: center;'>
-                                                <p style='margin: 0; color: #b45309; font-weight: bold;'>⚠️ ملاحظة هامة: الحفاظ على الطابع التراثي والممتلكات داخل النزل رغبة مشتركة، نتمنى لكم قضاء أوقات دافئة ومليئة بالراحة والسلام.</p>
-                                            </div>
-                                            <p style='text-align: center; color: #94a3b8; font-size: 11px; margin-top: 25px;'>إقامة سعيدة وموفقة - فريق منصة أبها توب</p>
                                         </div>";
-                                }
-
-                                if (!string.IsNullOrEmpty(mailSubject) && !string.IsNullOrEmpty(mailBody))
-                                {
-                                    _ = _emailService.SendEmailAsync(currentUser.Email, mailSubject, mailBody);
                                 }
                             }
                         }
                         else if (type == "ProductOrder")
                         {
-                            var order = await _context.Orders.FirstOrDefaultAsync(o => o.OrderNumber == referenceId);
+                            // 🎯 تفعيل وإشعال إرسال فاتورة المتجر المفقودة الحين بالكامل
+                            var order = await _context.Orders
+                                .Include(o => o.OrderItems)
+                                .FirstOrDefaultAsync(o => o.OrderNumber == referenceId);
+
                             if (order != null)
                             {
                                 order.PaymentStatus = "Paid";
@@ -336,11 +294,63 @@ namespace AbhaTop.API.Controllers
                                 {
                                     _context.CartItems.RemoveRange(userCart.CartItems);
                                 }
+
+                                // 🎯 بناء جدول المنتجات التي اشتراها السائح ديناميكياً لإرسال الفاتورة بالملي
+                                string itemsTableRows = "";
+                                foreach (var item in order.OrderItems)
+                                {
+                                    var product = await _context.Souvenirs.FindAsync(item.EntityId);
+                                    string productName = product != null ? product.TitleAr : "منتج من المتجر";
+                                    itemsTableRows += $@"
+                                        <tr>
+                                            <td style='padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: right;'>{productName}</td>
+                                            <td style='padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: center;'>{item.Quantity}</td>
+                                            <td style='padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: left;'>{item.FinalPrice} ر.س</td>
+                                        </tr>";
+                                }
+
+                                globalMailSubject = $"🛍️ فاتورة شراء رقم #{order.OrderNumber} من متجر الهدايا - أبها توب";
+                                globalMailBody = $@"
+                                    <div style='direction: rtl; font-family: Arial, sans-serif; padding: 25px; border: 1px solid #cbd5e1; max-width: 600px; margin: auto; border-radius: 16px; background-color: #ffffff;'>
+                                        <div style='text-align: center; margin-bottom: 20px; border-bottom: 3px solid #f59e0b; padding-bottom: 15px;'>
+                                            <h2 style='color: #d97706; margin: 5px 0;'>شكراً لتسوقك من متجرنا! 🎁🛒</h2>
+                                            <p style='color: #64748b; font-size: 14px;'>تمت عملية السداد وجاري تجهيز طلبك الحين للشحن</p>
+                                        </div>
+                                        <p style='font-size: 16px;'>مرحباً يا <b>{currentUser.FullName}</b>،</p>
+                                        <p>يسعدنا تأكيد استلام مدفوعات طلب شراء السوفينيرز والمنتجات رقم <b>#{order.OrderNumber}</b>، وإليك بيان الفاتورة الرسمية التفصيلية لمشترياتك:</p>
+                                        
+                                        <table style='width: 100%; border-collapse: collapse; margin: 20px 0;'>
+                                            <thead>
+                                                <tr style='background-color: #f8fafc; border-bottom: 2px solid #cbd5e1;'>
+                                                    <th style='padding: 10px; text-align: right; color: #475569;'>المنتج</th>
+                                                    <th style='padding: 10px; text-align: center; color: #475569;'>الكمية</th>
+                                                    <th style='padding: 10px; text-align: left; color: #475569;'>السعر</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {itemsTableRows}
+                                            </tbody>
+                                        </table>
+
+                                        <div style='background: #fffbef; padding: 15px; border-radius: 12px; border: 1px solid #fef3c7; margin-top: 15px;'>
+                                            <p style='margin: 5px 0;'><b>طريقة الدفع:</b> بطاقة ائتمانية / أونلاين</p>
+                                            <p style='margin: 5px 0;'><b>ضريبة القيمة المضافة المسددة:</b> {order.TotalVat ?? 0} ر.س</p>
+                                            <hr style='border: none; border-top: 1px solid #fef3c7; margin: 10px 0;' />
+                                            <p style='font-size: 18px; color: #b45309; margin: 0; font-weight: bold;'>💰 الإجمالي الكلي الخاتمي: {order.GrandTotal} ريال سعودي</p>
+                                        </div>
+                                        <p style='text-align: center; color: #94a3b8; font-size: 11px; margin-top: 25px;'>تسوق ممتع دائماً - فريق متجر أبها توب</p>
+                                    </div>";
                             }
                         }
 
                         await _context.SaveChangesAsync();
                         await dbTransaction.CommitAsync();
+
+                        // إرسال الإيميل الصافي الموحد خارج الـ Transaction لسرعة الشبكة
+                        if (!string.IsNullOrEmpty(currentUser.Email) && !string.IsNullOrEmpty(globalMailSubject) && !string.IsNullOrEmpty(globalMailBody))
+                        {
+                            _ = _emailService.SendEmailAsync(currentUser.Email, globalMailSubject, globalMailBody);
+                        }
 
                         if (type == "GuideSubscription" && !string.IsNullOrEmpty(currentUser.Email))
                         {

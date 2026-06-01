@@ -1,5 +1,6 @@
 ﻿using AbhaTop.Domain.Models.Entities;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
@@ -11,10 +12,9 @@ namespace AbhaTop.Application.DTOs
 {
     public class PhotoUploadDto
     {
-        [Required]
+        [FromForm(Name = "file")]
         public IFormFile File { get; set; } = null!;
 
-        [Required]
         [MaxLength(50)]
         public string Title { get; set; } = string.Empty;
 

@@ -5,9 +5,14 @@ using AbhaTop.Domain.QueryParameters;
 using AbhaTop.Infrastructure.Data;
 using AutoMapper;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Security.Claims;
+using System.Threading.Tasks;
 
 namespace AbhaTop.API.Controllers
 {
@@ -69,13 +74,12 @@ namespace AbhaTop.API.Controllers
             return BadRequest(new { Message = "Role not recognized" });
         }
 
-        // 2. إكمال بيانات المرشد
+        // 2. إكمال بيانات المرشد (تنظيف المستندات القديمة عند رفع الجديد)
         [Authorize]
         [HttpPost("complete-profile")]
         public async Task<IActionResult> CompleteProfile([FromForm] GuideCreateDTO dto)
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
-
             var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
 
             if (guide == null)
@@ -91,11 +95,23 @@ namespace AbhaTop.API.Controllers
             if (!string.IsNullOrEmpty(dto.Tourismlicense)) guide.Tourismlicense = dto.Tourismlicense;
             if (!string.IsNullOrEmpty(dto.IDnumber)) guide.IDnumber = dto.IDnumber;
 
+            // تنظيف ملف الصورة الشخصية القديمة من السيرفر قبل استبدالها
             if (dto.ProfilePhoto != null)
-                guide.ProfilePhoto = await _fileUpload.UploadImageAsync(dto.ProfilePhoto);
+            {
+                if (!string.IsNullOrEmpty(guide.ProfilePhoto))
+                    await _fileUpload.DeleteImageAsync(guide.ProfilePhoto);
 
+                guide.ProfilePhoto = await _fileUpload.UploadImageAsync(dto.ProfilePhoto);
+            }
+
+            // تنظيف ملف رخصة السياحة القديمة الـ PDF قبل استبدالها
             if (dto.TourismlicensePDF != null)
+            {
+                if (!string.IsNullOrEmpty(guide.TourismlicensePDF))
+                    await _fileUpload.DeleteImageAsync(guide.TourismlicensePDF);
+
                 guide.TourismlicensePDF = await _fileUpload.UploadImageAsync(dto.TourismlicensePDF);
+            }
 
             guide.LanguagesAr = dto.LanguagesAr != null ? string.Join(", ", dto.LanguagesAr) : guide.LanguagesAr;
             guide.LanguagesEn = dto.LanguagesEn != null ? string.Join(", ", dto.LanguagesEn) : guide.LanguagesEn;
@@ -105,7 +121,7 @@ namespace AbhaTop.API.Controllers
             guide.SpecializationsEn = dto.SpecializationsEn != null ? string.Join(", ", dto.SpecializationsEn) : guide.SpecializationsEn;
 
             await _context.SaveChangesAsync();
-            return Ok(new { Message = "تم حفظ التعديلات بنجاح." });
+            return Ok(new { Message = "تم حفظ التعديلات بنجاح ونظام التخزين تم تحديثه." });
         }
 
         // 3. جلب بيانات بروفايل المرشد الحالي
@@ -168,7 +184,7 @@ namespace AbhaTop.API.Controllers
             });
         }
 
-        // 4. جلب البروفايل الذكي للمراجعة التفصيلية (تم تأمين حقول الـ null والـ split هنا لضمان عدم حدوث الـ crash)
+        // 4. جلب البروفايل الذكي للمراجعة التفصيلية
         [AllowAnonymous]
         [HttpGet("profile/{id}")]
         public async Task<IActionResult> GetGuideProfile(int id)
@@ -203,7 +219,6 @@ namespace AbhaTop.API.Controllers
                     guide.ProfilePhoto,
                     guide.TourismlicensePDF,
 
-                    // 🎯 حماية صريحة مية بالمية لمنع خطأ الـ split في الفرونت إند لو الحقل فارغ
                     languages = guide.LanguagesAr ?? "",
                     coverageArea = guide.CoverageAreaAr ?? "",
                     specializations = guide.SpecializationsAr ?? "",
@@ -324,7 +339,7 @@ namespace AbhaTop.API.Controllers
             return Ok(result);
         }
 
-        // 8. حذف المرشد (Soft Delete + تعطيل حسابه في Identity)
+        // 8. حذف وإيقاف حساب المرشد (Soft Delete مع مسح ملفاته الفيزيائية فوراً لتوفير المساحة)
         [Authorize(Roles = "Admin")]
         [HttpDelete("admin-delete-guide/{guideId}")]
         public async Task<IActionResult> AdminDeleteGuide(int guideId)
@@ -332,20 +347,29 @@ namespace AbhaTop.API.Controllers
             var guide = await _context.Guides.FirstOrDefaultAsync(g => g.GuideId == guideId);
             if (guide == null) return NotFound(new { Message = "المرشد غير موجود" });
 
+            // تنظيف وطرد الصور والملفات الشخصية ورخصة السياحة تماماً من الهارد ديسك لمنع كتل المساحة الفائضة
+            if (!string.IsNullOrEmpty(guide.ProfilePhoto))
+                await _fileUpload.DeleteImageAsync(guide.ProfilePhoto);
+
+            if (!string.IsNullOrEmpty(guide.TourismlicensePDF))
+                await _fileUpload.DeleteImageAsync(guide.TourismlicensePDF);
+
             guide.IsDeleted = true;
             guide.Status = false;
+            guide.ProfilePhoto = null;      // تصفير الخانات في الداتابيز للإحصائيات النظيفة مية بالمية
+            guide.TourismlicensePDF = null;
 
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == guide.UserId);
             if (user != null)
             {
-                user.LockoutEnd = DateTimeOffset.MaxValue;
+                user.LockoutEnd = DateTimeOffset.MaxValue; // حظر حساب الـ Identity للأبد
             }
 
             await _context.SaveChangesAsync();
-            return Ok(new { Message = "تم إيقاف حساب المرشد وإخفاؤه من النظام بنجاح." });
+            return Ok(new { Message = "تم إيقاف حساب المرشد، وإخفاؤه، وتدمير ملفاته المرفوعة من الهارد التخزيني بنجاح." });
         }
 
-        // 9. تعديل المرشد لبياناته بنفسه
+        // 9. تعديل المرشد لبياناته بنفسه (تنظيف مسار الصورة القديمة فوراً عند التحديث)
         [Authorize(Roles = "TourGuide")]
         [HttpPut("update-my-profile")]
         public async Task<IActionResult> UpdateMyProfile([FromForm] GuideCreateDTO dto, IFormFile? newProfilePhoto)
@@ -360,13 +384,17 @@ namespace AbhaTop.API.Controllers
 
             if (newProfilePhoto != null)
             {
+                // مسح الصورة القديمة فوراً من الـ wwwroot لمنع بقاء الفضلات
+                if (!string.IsNullOrEmpty(guide.ProfilePhoto))
+                    await _fileUpload.DeleteImageAsync(guide.ProfilePhoto);
+
                 guide.ProfilePhoto = await _fileUpload.UploadImageAsync(newProfilePhoto);
             }
 
             if (dto.LanguagesAr != null) guide.LanguagesAr = string.Join(", ", dto.LanguagesAr);
 
             await _context.SaveChangesAsync();
-            return Ok(new { Message = "تم تحديث بروفايلك بنجاح!" });
+            return Ok(new { Message = "تم تحديث بروفايلك بنجاح وتنظيف المخلفات السابقة!" });
         }
 
         // 10. إحصائيات التقييم

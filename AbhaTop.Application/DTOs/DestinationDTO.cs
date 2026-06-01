@@ -48,9 +48,13 @@ namespace AbhaTop.Application.DTOs
         public string DescriptionEn { get; set; } = null!;
         public decimal Price { get; set; }
         public int? DurationInDays { get; set; }
-        public string MainPhoto { get; set; } = null!;
+        public string? MainPhoto { get; set; } = null!;
         public int GuideId { get; set; }
-        public string? GuideName { get; set; }
+
+        // 🎯 التعديل السحري: إضافة الحقلين معاً لدعم التبديل اللغوي الفوري
+        public string GuideNameAr { get; set; } = string.Empty;
+        public string GuideNameEn { get; set; } = string.Empty;
+
         public string? GuidePhoto { get; set; }
 
         public List<string> Activities { get; set; } = new();

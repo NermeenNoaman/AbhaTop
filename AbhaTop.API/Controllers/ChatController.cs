@@ -89,21 +89,21 @@ namespace AbhaTop.API.Controllers
                 SenderId = userId,
                 MessageBody = messageDto.MessageBody,
                 SentAt = DateTime.UtcNow,
-                IsRead = false // 👈 الافتراضي غير مقروءة حتى يفتحها الطرف الآخر
+                IsRead = false
             };
 
             _context.Messages.Add(newMessage);
             await _context.SaveChangesAsync();
 
-            // 🔥 تحديث الـ SignalR ليرسل الـ message بالكامل شاملاً الـ IsRead والـ RoomId
+            // تحديث الـ SignalR الفوري لغرفة المحادثة
             await _hubContext.Clients.Group(messageDto.RoomId.ToString())
                              .SendAsync("ReceiveMessage", userId, messageDto.MessageBody, newMessage.SentAt);
 
-            // إرسال تنبيه في الخلفية عبر الـ SignalR للـ Navbar العام للطرف الآخر لزيادة العداد فوراً
+            // إرسال تنبيه لتحديث عداد الـ Navbar غير المقروء للطرف الآخر
             var receiverId = userId == room.TouristId ? room.GuideId : room.TouristId;
             await _hubContext.Clients.User(receiverId.ToString()).SendAsync("UpdateUnreadNotification", messageDto.RoomId);
 
-            // إرسال إيميل تنبيهي
+            // إرسال إيميل التنبيه في الخلفية بأمان
             try
             {
                 var senderUser = userId == room.TouristId ? room.Tourist : room.Guide;
@@ -127,12 +127,12 @@ namespace AbhaTop.API.Controllers
                     _ = _emailService.SendEmailAsync(receiverUser.Email, mailSubject, mailBody);
                 }
             }
-            catch (Exception) { /* تفادي التعطيل */ }
+            catch (Exception) { /* تفادي تعطيل الفلو */ }
 
             return Ok(new MessageDTO { SenderId = userId, MessageBody = newMessage.MessageBody, SentAt = newMessage.SentAt });
         }
 
-        // 3. جلب تاريخ المحادثة + تصفير العداد (تحويل الرسائل لـ مقروءة بمجرد فتح الشات!)
+        // 3. جلب تاريخ المحادثة + تصفير العداد فوراً بمجرد فتح الشات
         [HttpGet("history/{id}")]
         public async Task<IActionResult> GetChatHistory(int id)
         {
@@ -140,7 +140,6 @@ namespace AbhaTop.API.Controllers
             if (string.IsNullOrEmpty(userIdString)) return Unauthorized();
             int userId = int.Parse(userIdString);
 
-            // 🔐 خطوة ذكية: بمجرد ما المستخدم يفتح الغرفة، كل الرسائل اللي جاية له (مش اللي هو باعتها) بتتحول لـ مقروءة فوراً!
             var unreadMessages = await _context.Messages
                 .Where(m => m.RoomId == id && m.SenderId != userId && !m.IsRead)
                 .ToListAsync();
@@ -164,7 +163,7 @@ namespace AbhaTop.API.Controllers
             return Ok(messages);
         }
 
-        // 4. عرض غرفي الشامل حساب الـ UnreadCount ديناميكياً لكل مستخدم بناءً على رسايله
+        // 4. عرض غرفي الشامل مع جلب وتثبيت اسم المرشد باللغة الإنجليزية دائمًا للسائح
         [HttpGet("my-rooms")]
         public async Task<IActionResult> GetMyRooms()
         {
@@ -176,21 +175,43 @@ namespace AbhaTop.API.Controllers
                 .Include(r => r.Tourist)
                 .Include(r => r.Guide)
                 .Where(r => r.TouristId == userId || r.GuideId == userId)
-                .Select(r => new
+                .ToListAsync();
+
+            var resultRooms = new List<object>();
+
+            foreach (var r in rooms)
+            {
+                string otherPartyName = r.Tourist.FullName;
+
+                // 🎯 تعديل سحري 1: لو السائح هو المستعلم، نربط بجدول الـ Guides لنسحب الاسم الإنجليزي حصرياً
+                if (r.TouristId == userId)
+                {
+                    var guideDetails = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == r.GuideId);
+                    if (guideDetails != null)
+                    {
+                        otherPartyName = !string.IsNullOrEmpty(guideDetails.NameEn) ? guideDetails.NameEn : guideDetails.NameAr ?? "";
+                    }
+                    else
+                    {
+                        otherPartyName = r.Guide.FullName;
+                    }
+                }
+
+                var unreadCount = await _context.Messages.CountAsync(m => m.RoomId == r.Id && m.SenderId != userId && !m.IsRead);
+                var lastMessageDate = await _context.Messages.Where(m => m.RoomId == r.Id).OrderByDescending(m => m.SentAt).Select(m => (DateTime?)m.SentAt).FirstOrDefaultAsync() ?? r.CreatedAt;
+
+                resultRooms.Add(new
                 {
                     RoomId = r.Id,
                     GuideId = r.GuideId,
-                    OtherPartyName = r.TouristId == userId ? r.Guide.FullName : r.Tourist.FullName,
+                    OtherPartyName = otherPartyName,
                     CreatedAt = r.CreatedAt,
-                    // 💥 الـ Magic Field: حساب عدد الرسائل غير المقروءة التي تخص هذا المستخدم في هذه الروم بالذات
-                    UnreadCount = _context.Messages.Count(m => m.RoomId == r.Id && m.SenderId != userId && !m.IsRead),
-                    // جلب تاريخ آخر رسالة لترتيب الغرف أوتوماتيكياً في الواجهة
-                    LastMessageDate = _context.Messages.Where(m => m.RoomId == r.Id).OrderByDescending(m => m.SentAt).Select(m => (DateTime?)m.SentAt).FirstOrDefault() ?? r.CreatedAt
-                })
-                .OrderByDescending(r => r.LastMessageDate) // ترتيب أوتوماتيكي بالأحدث
-                .ToListAsync();
+                    UnreadCount = unreadCount,
+                    LastMessageDate = lastMessageDate
+                });
+            }
 
-            return Ok(rooms);
+            return Ok(resultRooms.OrderByDescending(r => ((dynamic)r).LastMessageDate).ToList());
         }
     }
 
@@ -202,35 +223,43 @@ namespace AbhaTop.API.Controllers
         private readonly ApplicationDbContext _context;
         public AdminChatController(ApplicationDbContext context) { _context = context; }
 
-        // 💥 تم التعديل هنا: جلب الغرف للأدمن والموظف مرتبة تنازلياً حسب أحدث رسالة مبعوثة!
+        // 5. جلب كل الغرف للوحة الإدارة مع توحيد اسم المرشد بالإنجليزي بربط سليم 100%
         [HttpGet("all-rooms")]
         public async Task<IActionResult> GetAllRooms()
         {
             var rooms = await _context.ChatRooms
                 .Include(r => r.Tourist)
                 .Include(r => r.Guide)
-                .Select(r => new
+                .ToListAsync();
+
+            var resultRooms = new List<object>();
+
+            foreach (var r in rooms)
+            {
+                string guideName = r.Guide.FullName;
+
+                // 🎯 تعديل سحري 2: تأمين جلب الاسم الإنجليزي من جدول الـ Guides للإدارة برضه
+                var guideDetails = await _context.Guides.AsNoTracking().FirstOrDefaultAsync(g => g.UserId == r.GuideId);
+                if (guideDetails != null)
+                {
+                    guideName = !string.IsNullOrEmpty(guideDetails.NameEn) ? guideDetails.NameEn : guideDetails.NameAr ?? "";
+                }
+
+                var lastMessage = await _context.Messages.Where(m => m.RoomId == r.Id).OrderByDescending(m => m.SentAt).Select(m => m.MessageBody).FirstOrDefaultAsync();
+                var lastMessageDate = await _context.Messages.Where(m => m.RoomId == r.Id).OrderByDescending(m => m.SentAt).Select(m => (DateTime?)m.SentAt).FirstOrDefaultAsync() ?? r.CreatedAt;
+
+                resultRooms.Add(new
                 {
                     RoomId = r.Id,
                     TouristName = r.Tourist.FullName,
-                    GuideName = r.Guide.FullName,
+                    GuideName = guideName,
                     CreatedAt = r.CreatedAt,
-                    LastMessage = _context.Messages
-                        .Where(m => m.RoomId == r.Id)
-                        .OrderByDescending(m => m.SentAt)
-                        .Select(m => m.MessageBody)
-                        .FirstOrDefault(),
-                    
-                    LastMessageDate = _context.Messages
-                        .Where(m => m.RoomId == r.Id)
-                        .OrderByDescending(m => m.SentAt)
-                        .Select(m => (DateTime?)m.SentAt)
-                        .FirstOrDefault() ?? r.CreatedAt
-                })
-                .OrderByDescending(r => r.LastMessageDate) 
-                .ToListAsync();
+                    LastMessage = lastMessage,
+                    LastMessageDate = lastMessageDate
+                });
+            }
 
-            return Ok(rooms);
+            return Ok(resultRooms.OrderByDescending(r => ((dynamic)r).LastMessageDate).ToList());
         }
 
         [HttpGet("room-messages/{roomId}")]

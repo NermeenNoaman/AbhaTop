@@ -17,11 +17,11 @@ public partial class Festival
 
     public string LocationAr { get; set; } = null!;
 
-    public string AgeRange { get; set; } = null!;
+    public string? AgeRange { get; set; } = null!;
 
-    public string Image { get; set; } = null!;
+    public string? Image { get; set; } = null!;
 
-    public decimal TicketPrice { get; set; }
+    public decimal? TicketPrice { get; set; }
 
     public string TitleEn { get; set; } = null!;
 

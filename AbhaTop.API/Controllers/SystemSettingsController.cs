@@ -20,12 +20,10 @@ namespace AbhaTop.API.Controllers
             _fileUploadService = fileUploadService;
         }
 
-        // GET: api/SystemSettings
         [HttpGet]
         [AllowAnonymous]
         public async Task<ActionResult<SystemSetting>> GetSettings()
         {
-            // Call repository to get the settings record
             var settings = await _settingsRepo.GetSettingsAsync();
 
             if (settings == null)
@@ -34,34 +32,45 @@ namespace AbhaTop.API.Controllers
             return Ok(settings);
         }
 
-        // PUT: api/SystemSettings
         [HttpPut]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> UpdateSettings([FromForm] SystemSettingDto dto)
         {
-            // جلب الإعدادات الحالية أو إنشاء كائن جديد
             var settings = await _settingsRepo.GetSettingsAsync() ?? new SystemSetting();
+
+            string oldMediaUrl = settings.StartScreen;
 
             settings.CommissionRate = dto.CommissionRate;
             settings.VatPercentage = dto.VatPercentage;
 
             if (dto.File != null)
             {
+                // 🎯 مسح ميديا الشاشة الترحيبية القديمة فوراً من مكانها الصح لتوفير التكلفة
+                if (!string.IsNullOrEmpty(oldMediaUrl))
+                {
+                    if (oldMediaUrl.Contains("cloudinary.com"))
+                        await _fileUploadService.DeleteVideoAsync(oldMediaUrl);
+                    else
+                        await _fileUploadService.DeleteImageAsync(oldMediaUrl);
+                }
+
                 var contentType = dto.File.ContentType.ToLower();
                 if (contentType.Contains("video"))
                 {
-                    // الرفع كفيديو على Cloudinary
                     settings.StartScreen = await _fileUploadService.UploadVideoAsync(dto.File);
                 }
                 else
                 {
-                    // الرفع كصورة على السيرفر المحلي
                     settings.StartScreen = await _fileUploadService.UploadImageAsync(dto.File);
                 }
             }
+            else
+            {
+                settings.StartScreen = oldMediaUrl; // حماية المسار القديم من الضياع لو مفيش تعديل ملف
+            }
 
             await _settingsRepo.UpdateSettingsAsync(settings);
-            return Ok(new { Message = "Settings saved successfully", Data = settings });
+            return Ok(new { Message = "Settings saved successfully and old media cleared", Data = settings });
         }
     }
 }

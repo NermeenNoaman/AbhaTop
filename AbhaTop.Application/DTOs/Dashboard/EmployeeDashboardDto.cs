@@ -9,6 +9,7 @@ public class EmployeeDashboardDto
     public int TotalSouvenirs { get; set; }
     public int TotalTransportations { get; set; }
     public int TotalEquipments { get; set; }
+    public List<TopDestinationDto> TopDestinations { get; set; } = [];
 
     // === الحجوزات (بدون مالية) ===
     public int TotalBookings { get; set; }

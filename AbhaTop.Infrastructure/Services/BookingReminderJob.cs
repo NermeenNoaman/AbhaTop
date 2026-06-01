@@ -180,7 +180,7 @@ public class BookingReminderJob
             await _reviewRepo.AddTokenAsync(token);
             await _reviewRepo.SaveChangesAsync();
 
-            var reviewLink = $"https://localhost:7024/api/reviews";
+            var reviewLink = $"https://abhatoptou.com/";
 
             // ─── إيميل للـ Tourist ────────────────────────────────
             if (!string.IsNullOrEmpty(booking.User?.Email))

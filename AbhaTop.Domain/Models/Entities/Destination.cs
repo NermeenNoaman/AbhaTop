@@ -14,7 +14,7 @@ namespace AbhaTop.Domain.Models.Entities
 
         public string DescriptionAr { get; set; } = null!;
 
-        public string MainPhoto { get; set; } = null!;
+        public string? MainPhoto { get; set; } = null!;
 
         public decimal Price { get; set; }
 

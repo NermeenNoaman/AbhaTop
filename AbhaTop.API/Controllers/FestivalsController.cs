@@ -3,18 +3,20 @@ using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Domain.QueryParameters;
 using AbhaTop.Infrastructure.Data;
-using AbhaTop.Infrastructure.Repositories;
 using AutoMapper;
-using AbhaTop.Domain.Models.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 
 namespace AbhaTop.API.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    public class FestivalsController: ControllerBase
+    public class FestivalsController : ControllerBase
     {
         private readonly IFestivalRepository _repository;
         private readonly IMapper _mapper;
@@ -23,8 +25,8 @@ namespace AbhaTop.API.Controllers
         private readonly IFileUploadService _fileUpload;
 
         public FestivalsController(
-            IFestivalRepository repository, 
-            IMapper mapper, 
+            IFestivalRepository repository,
+            IMapper mapper,
             ApplicationDbContext context,
             IEntityPhotoRepository photoRepo,
             IFileUploadService fileUpload)
@@ -50,7 +52,6 @@ namespace AbhaTop.API.Controllers
                 PageSize = parameters.PageSize
             };
 
-
             return Ok(result);
         }
 
@@ -70,20 +71,31 @@ namespace AbhaTop.API.Controllers
         public async Task<IActionResult> Create([FromForm] CreateFestivalDto dto)
         {
             var festival = _mapper.Map<Festival>(dto);
+
+            festival.AgeRange = dto.AgeRange;
+
+            if (dto.TicketPrice.HasValue)
+            {
+                festival.TicketPrice = dto.TicketPrice.Value;
+            }
+            else
+            {
+                festival.TicketPrice = null; // ينزل null بأمان لو مبعوت فاضي
+            }
+
             if (dto.File != null)
             {
                 var contentType = dto.File.ContentType.ToLower();
                 if (contentType.Contains("video"))
                 {
-                    // رفعه كفيديو على Cloudinary
                     festival.Image = await _fileUpload.UploadVideoAsync(dto.File);
                 }
                 else
                 {
-                    // رفعه كصورة على السيرفر المحلي
                     festival.Image = await _fileUpload.UploadImageAsync(dto.File);
                 }
             }
+
             await _repository.AddAsync(festival);
 
             return CreatedAtAction(nameof(GetById),
@@ -99,10 +111,23 @@ namespace AbhaTop.API.Controllers
             if (festival == null)
                 return NotFound($"Festival with ID {id} not found.");
 
+            string oldMediaUrl = festival.Image;
+
             _mapper.Map(dto, festival);
+
+            festival.AgeRange = dto.AgeRange;
+            festival.TicketPrice = dto.TicketPrice; 
 
             if (dto.File != null)
             {
+                if (!string.IsNullOrEmpty(oldMediaUrl))
+                {
+                    if (oldMediaUrl.Contains("cloudinary.com"))
+                        await _fileUpload.DeleteVideoAsync(oldMediaUrl);
+                    else
+                        await _fileUpload.DeleteImageAsync(oldMediaUrl);
+                }
+
                 var contentType = dto.File.ContentType.ToLower();
                 if (contentType.Contains("video"))
                 {
@@ -110,14 +135,19 @@ namespace AbhaTop.API.Controllers
                 }
                 else
                 {
-                    festival.Image = await  _fileUpload.UploadImageAsync(dto.File);
+                    festival.Image = await _fileUpload.UploadImageAsync(dto.File);
                 }
+            }
+            else
+            {
+                festival.Image = oldMediaUrl;
             }
 
             _repository.Update(festival);
             return Ok(_mapper.Map<FestivalResponseDto>(festival));
         }
 
+        // 5. DELETE: تدمير المهرجان وتطهير ألبوم ميديا المعرض بالكامل فوراً لمنع تراكم الفضلات
         [HttpDelete("{id}")]
         [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Delete(int id)
@@ -125,20 +155,63 @@ namespace AbhaTop.API.Controllers
             var festival = await _repository.GetByIdAsync(id);
             if (festival == null)
                 return NotFound($"Festival with ID {id} not found.");
-            festival.IsDeleted = true;
-            _repository.Update(festival);
 
-            return Ok(new { Message = "Festival deleted successfully." });
+            // 1. طرد وتدمير ملف المهرجان الرئيسي (صورة أو فيديو)
+            if (!string.IsNullOrEmpty(festival.Image))
+            {
+                if (festival.Image.Contains("cloudinary.com"))
+                    await _fileUpload.DeleteVideoAsync(festival.Image);
+                else
+                    await _fileUpload.DeleteImageAsync(festival.Image);
+            }
+
+            // 2. 🎯 التعديل السحري: إبادة وتطهير ألبوم ميديا المعرض (الصور والفيديوهات المتداخلة) من الهارد وكلاوديناري
+            var galleryMedia = await _photoRepo.GetByEntityAsync(id, EntityType.Festival);
+            if (galleryMedia != null && galleryMedia.Any())
+            {
+                foreach (var media in galleryMedia)
+                {
+                    if (media.MediaType == MediaType.Video || media.Photo.Contains("cloudinary.com"))
+                        await _fileUpload.DeleteVideoAsync(media.Photo);
+                    else
+                        await _fileUpload.DeleteImageAsync(media.Photo);
+
+                    _photoRepo.Delete(media); // حذف السجل من جدول الـ Photos نهائياً
+                }
+            }
+
+            festival.IsDeleted = true;
+            festival.Image = null; // تصفير الحقل في قاعدة البيانات ليصبح NULL بأمان
+
+            _repository.Update(festival);
+            return Ok(new { Message = "Festival and its complete nested gallery assets were successfully purged from storage." });
         }
 
-
+        // 6. GET DELETED: مؤمنة بالكامل لمنع الـ SqlNullValueException بسبب الحقول الـ Null
         [HttpGet("deleted")]
         [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> GetDeleted()
         {
+            // تأمين شامل لحماية الاستعلام من الانهيار عند قراءة السجلات التالفة أو الفارغة
             var data = await _context.Festivals
                 .IgnoreQueryFilters()
                 .Where(f => f.IsDeleted)
+                .Select(f => new Festival
+                {
+                    Id = f.Id,
+                    TitleAr = f.TitleAr ?? "",
+                    TitleEn = f.TitleEn ?? "",
+                    LocationAr = f.LocationAr ?? "",
+                    LocationEn = f.LocationEn ?? "",
+                    DescriptionAr = f.DescriptionAr ?? "",
+                    DescriptionEn = f.DescriptionEn ?? "",
+                    AgeRange = f.AgeRange ?? "",
+                    TicketPrice = f.TicketPrice,
+                    StartDate = f.StartDate,
+                    EndDate = f.EndDate,
+                    IsDeleted = f.IsDeleted,
+                    Image = f.Image ?? "" // تحويل الـ NULL لنص فاضي آمن مية بالمية
+                })
                 .ToListAsync();
 
             return Ok(_mapper.Map<IEnumerable<FestivalResponseDto>>(data));
@@ -161,8 +234,7 @@ namespace AbhaTop.API.Controllers
             return Ok(new { Message = "Festival restored successfully." });
         }
 
-
-        // -------------Photos APIs-----------------
+        // ------------- Photos APIs (معرض الصور والفيديوهات) -----------------
 
         [HttpGet("{festivalId:int}/photos")]
         public async Task<IActionResult> GetPhotos(int festivalId)
@@ -171,23 +243,28 @@ namespace AbhaTop.API.Controllers
             return Ok(_mapper.Map<IEnumerable<PhotoResponseDto>>(photos));
         }
 
+        // ------------- Photos APIs (معرض الصور والفيديوهات المطور) -----------------
+
         [HttpPost("{festivalId:int}/media")]
-        [RequestSizeLimit(100 * 1024 * 1024)] // 100MB عشان الفيديو
-        //[Authorize (Roles ="Admin, Employee")]
+        [RequestSizeLimit(100 * 1024 * 1024)]
         public async Task<IActionResult> UploadMedia(int festivalId, [FromForm] PhotoUploadDto dto)
         {
+            if (dto.File == null)
+            {
+                return BadRequest(new { title = "يرجى إرسال ملف الصورة أو الفيديو بشكل صحيح." });
+            }
+
             string url;
             MediaType mediaType;
 
-            // بنعرف النوع من الـ ContentType
             if (dto.File.ContentType.StartsWith("video/"))
             {
-                url = await _fileUpload.UploadVideoAsync(dto.File); // Cloudinary
+                url = await _fileUpload.UploadVideoAsync(dto.File);
                 mediaType = MediaType.Video;
             }
             else if (dto.File.ContentType.StartsWith("image/"))
             {
-                url = await _fileUpload.UploadImageAsync(dto.File); // wwwroot
+                url = await _fileUpload.UploadImageAsync(dto.File);
                 mediaType = MediaType.Image;
             }
             else
@@ -208,22 +285,16 @@ namespace AbhaTop.API.Controllers
 
             await _photoRepo.AddAsync(media);
 
-            return CreatedAtAction(nameof(GetPhotos),
-                new { festivalId },
-                _mapper.Map<PhotoResponseDto>(media));
+            return CreatedAtAction(nameof(GetPhotos), new { festivalId }, _mapper.Map<PhotoResponseDto>(media));
         }
 
-
         [HttpDelete("{festivalId:int}/media/{mediaId:int}")]
-        //[Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> DeleteMedia(int festivalId, int mediaId)
         {
             var media = await _photoRepo.GetByIdAsync(mediaId);
-            if (media == null || media.EntityId != festivalId
-                              || media.EntityType != EntityType.Festival)
+            if (media == null || media.EntityId != festivalId || media.EntityType != EntityType.Festival)
                 return NotFound("Media not found.");
 
-            // بنشيل من الـ storage الصح
             if (media.MediaType == MediaType.Video)
                 await _fileUpload.DeleteVideoAsync(media.Photo);
             else

@@ -121,6 +121,7 @@ namespace AbhaTop.API.Controllers
         }
 
         // 4. UPDATE: تسييف تعديل الصورة الرئيسية للنزل الريفي (تم تقفيل الثغرة)
+        // 4. UPDATE: تسييف تعديل الصورة الرئيسية للنزل الريفي مع تنظيف السيرفر فوري
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Update(int id, [FromForm] UpdateHeritageStayDto dto)
@@ -128,22 +129,37 @@ namespace AbhaTop.API.Controllers
             var heritageStay = await _repository.GetByIdAsync(id);
             if (heritageStay == null) return NotFound();
 
+            // 🎯 الاحتفاظ بالرابط القديم للتنظيف من السيرفر أو Cloudinary
+            string oldMediaUrl = heritageStay.MainImage;
+
             _mapper.Map(dto, heritageStay);
 
-            // 🔥 فيكس حقيقي: رفع الصورة الجديدة وتحديث مسارها لو الأدمن اختار يعدلها
             if (dto.PhotoFile != null)
             {
+                // مسح الملف القديم فوراً من مكانه التخزيني الصحيح لمنع التراكم
+                if (!string.IsNullOrEmpty(oldMediaUrl))
+                {
+                    if (oldMediaUrl.Contains("cloudinary.com"))
+                        await _fileUpload.DeleteVideoAsync(oldMediaUrl);
+                    else
+                        await _fileUpload.DeleteImageAsync(oldMediaUrl);
+                }
+
                 var contentType = dto.PhotoFile.ContentType.ToLower();
                 heritageStay.MainImage = contentType.Contains("video")
                     ? await _fileUpload.UploadVideoAsync(dto.PhotoFile)
                     : await _fileUpload.UploadImageAsync(dto.PhotoFile);
+            }
+            else
+            {
+                heritageStay.MainImage = oldMediaUrl; // حماية الملف القديم لو مفيش تعديل للصورة
             }
 
             _repository.Update(heritageStay);
             return Ok(_mapper.Map<HeritageStayResponseDto>(heritageStay));
         }
 
-        // 5. DELETE
+        // 5. DELETE: تدمير النزل الريفي، مسح الصورة الرئيسية، وتطهير ألبوم المعرض بالكامل من السيرفر
         [HttpDelete("{id}")]
         [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Delete(int id)
@@ -152,23 +168,74 @@ namespace AbhaTop.API.Controllers
             if (heritageStay == null)
                 return NotFound($"Heritage Stay with ID {id} not found.");
 
-            heritageStay.IsDeleted = true;
-            _repository.Update(heritageStay);
+            // 1. تنظيف السيرفر فوراً وطرد الصورة الرئيسية
+            if (!string.IsNullOrEmpty(heritageStay.MainImage))
+            {
+                if (heritageStay.MainImage.Contains("cloudinary.com"))
+                    await _fileUpload.DeleteVideoAsync(heritageStay.MainImage);
+                else
+                    await _fileUpload.DeleteImageAsync(heritageStay.MainImage);
+            }
 
-            return Ok(new { Message = "Heritage Stay deleted successfully." });
+            // 2. 🎯 التعديل السحري: جلب وتدمير ألبوم الصور المعرض المربوطة بالنزل من السيرفر والداتابيز
+            var galleryPhotos = await _photoRepo.GetByEntityAsync(id, EntityType.HeritageStay);
+            if (galleryPhotos != null && galleryPhotos.Any())
+            {
+                foreach (var photo in galleryPhotos)
+                {
+                    // حذف الملف الفيزيائي من السيرفر أو الكلاود حسب نوعه
+                    if (photo.MediaType == MediaType.Video || photo.Photo.Contains("cloudinary.com"))
+                        await _fileUpload.DeleteVideoAsync(photo.Photo);
+                    else
+                        await _fileUpload.DeleteImageAsync(photo.Photo);
+
+                    // حذف السجل من جدول الـ Photos
+                    _photoRepo.Delete(photo);
+                }
+            }
+
+            heritageStay.IsDeleted = true;
+            heritageStay.MainImage = null; // تصفير حقل الصورة في الداتابيز للإحصائيات النظيفة بدون كراش
+
+            _repository.Update(heritageStay);
+            return Ok(new { Message = "Heritage Stay and its entire media gallery gallery were permanently purged from storage." });
         }
 
-        // 6. GET DELETED
+        // 6. GET DELETED: جلب النزل الممسوحة بأمان تام ومنع كراش الـ SqlNullValueException
         [HttpGet("deleted")]
         [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> GetDeleted()
         {
+            
             var data = await _context.HeritageStays
                 .IgnoreQueryFilters()
                 .Where(h => h.IsDeleted)
+                .Select(h => new HeritageStay
+                {
+                    Id = h.Id,
+                    TitleAr = h.TitleAr,
+                    TitleEn = h.TitleEn,
+                    LocationAr = h.LocationAr,
+                    LocationEn = h.LocationEn,
+                    DescriptionAr = h.DescriptionAr,
+                    DescriptionEn = h.DescriptionEn,
+                    PricePerNight = h.PricePerNight,
+                    MaxGuests = h.MaxGuests,
+                    IsDeleted = h.IsDeleted,
+                    // التعديل السحري لمنع الكراش: لو الصورة NULL في الـ DB ينزلها كـ نص فاضي ""
+                    MainImage = h.MainImage ?? ""
+                })
                 .ToListAsync();
 
-            return Ok(_mapper.Map<IEnumerable<HeritageStayResponseDto>>(data));
+            var dtos = _mapper.Map<IEnumerable<HeritageStayResponseDto>>(data).ToList();
+
+            // المزامنة اليدوية لأعداد الضيوف لضمان النظافة التشغيلية للـ Response
+            for (int i = 0; i < data.Count; i++)
+            {
+                dtos[i].MaxGuests = data[i].MaxGuests;
+            }
+
+            return Ok(dtos);
         }
 
         // 7. RESTORE

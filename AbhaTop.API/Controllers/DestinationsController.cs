@@ -40,17 +40,31 @@ namespace AbhaTop.API.Controllers
             _fileUpload = fileUpload;
         }
 
-        // 1. GET ALL: Public access to see all destinations from all guides
+        // 1. GET ALL: Public access to see all active destinations with multi-language guide profiles
         [HttpGet]
         [AllowAnonymous]
         public async Task<IActionResult> GetAll([FromQuery] DestinationQueryParameters parameters)
         {
             var destinations = await _destinationRepository.GetAllAsync(parameters);
+
+            // تصفية القائمة واستبعاد أي وجهة معلّمة كـ ممسوحة (IsDeleted == true)
+            var activeDestinations = destinations.Data.Where(d => !d.IsDeleted).ToList();
+
             var dtos = new List<DestinationResponseDto>();
 
-            foreach (var dest in destinations.Data)
+            foreach (var dest in activeDestinations)
             {
                 var dto = _mapper.Map<DestinationResponseDto>(dest);
+
+                // 🎯 جلب تفاصيل المرشد مباشرة من قاعدة البيانات وتأمين الحقول ضد الـ Null والتصفير
+                var guide = await _context.Guides.AsNoTracking().FirstOrDefaultAsync(g => g.GuideId == dest.GuideId);
+                if (guide != null)
+                {
+                    dto.GuideNameAr = guide.NameAr ?? "";
+                    dto.GuideNameEn = !string.IsNullOrEmpty(guide.NameEn) ? guide.NameEn : (guide.NameAr ?? "");
+                    dto.GuidePhoto = guide.ProfilePhoto;
+                }
+
                 dto.Activities = !string.IsNullOrEmpty(dest.Activities)
                     ? dest.Activities.Split(", ").ToList()
                     : new List<string>();
@@ -61,7 +75,7 @@ namespace AbhaTop.API.Controllers
             var result = new PagedResult<DestinationResponseDto>
             {
                 Data = dtos,
-                TotalCount = destinations.TotalCount,
+                TotalCount = activeDestinations.Count,
                 PageNumber = parameters.PageNumber,
                 PageSize = parameters.PageSize
             };
@@ -87,8 +101,15 @@ namespace AbhaTop.API.Controllers
             foreach (var dest in destinations)
             {
                 var dto = _mapper.Map<DestinationResponseDto>(dest);
-                dto.GuideName = dest.Guide.NameAr;
-                dto.GuidePhoto = dest.Guide.ProfilePhoto;
+
+                // تأمين حقن الأسماء من الكائن المرفق مباشرة
+                if (dest.Guide != null)
+                {
+                    dto.GuideNameAr = dest.Guide.NameAr ?? "";
+                    dto.GuideNameEn = !string.IsNullOrEmpty(dest.Guide.NameEn) ? dest.Guide.NameEn : (dest.Guide.NameAr ?? "");
+                    dto.GuidePhoto = dest.Guide.ProfilePhoto;
+                }
+
                 dto.Activities = !string.IsNullOrEmpty(dest.Activities)
                     ? dest.Activities.Split(", ").ToList()
                     : new List<string>();
@@ -99,7 +120,7 @@ namespace AbhaTop.API.Controllers
             return Ok(dtos);
         }
 
-        // 3. GET BY ID: جلب تفاصيل وجهة واحدة شاملة ألبوم الصور والفيديوهات (المعرض) للفرونت إند
+        // 3. GET BY ID: جلب تفاصيل وجهة واحدة شاملة ألبوم الصور والفيديوهات والأسماء كاملة للتبديل الفوري
         [HttpGet("{id}")]
         [AllowAnonymous]
         public async Task<IActionResult> GetById(int id)
@@ -109,12 +130,18 @@ namespace AbhaTop.API.Controllers
 
             var dto = _mapper.Map<DestinationResponseDto>(destination);
 
-            // تحويل الأنشطة المدموجة إلى مصفوفة
+            // تأمين حقن الأسماء للوجهة المنفردة بدقة
+            if (destination.Guide != null)
+            {
+                dto.GuideNameAr = destination.Guide.NameAr ?? "";
+                dto.GuideNameEn = !string.IsNullOrEmpty(destination.Guide.NameEn) ? destination.Guide.NameEn : (destination.Guide.NameAr ?? "");
+                dto.GuidePhoto = destination.Guide.ProfilePhoto;
+            }
+
             dto.Activities = !string.IsNullOrEmpty(destination.Activities)
                 ? destination.Activities.Split(", ").ToList()
                 : new List<string>();
 
-            // سحب ألبوم صور وفيديوهات المعرض المربوطة بهذه الوجهة تلقائياً
             var mediaPhotos = await _photoRepo.GetByEntityAsync(id, EntityType.Destination);
             dto.MediaGallery = mediaPhotos.Select(m => new PhotoResponseDto
             {
@@ -143,7 +170,6 @@ namespace AbhaTop.API.Controllers
             destination.GuideId = guide.GuideId;
             destination.Guide = guide;
 
-            // دمج مصفوفة الأنشطة القادمة من الفرونت إند إلى نص مفسول بفاصلة
             if (dto.Activities != null && dto.Activities.Any())
             {
                 destination.Activities = string.Join(", ", dto.Activities);
@@ -160,6 +186,9 @@ namespace AbhaTop.API.Controllers
             await _destinationRepository.AddAsync(destination);
 
             var responseDto = _mapper.Map<DestinationResponseDto>(destination);
+
+            responseDto.GuideNameAr = guide.NameAr ?? "";
+            responseDto.GuideNameEn = !string.IsNullOrEmpty(guide.NameEn) ? guide.NameEn : (guide.NameAr ?? "");
             responseDto.Activities = dto.Activities;
 
             return Ok(responseDto);
@@ -174,15 +203,16 @@ namespace AbhaTop.API.Controllers
             var destination = await _destinationRepository.GetByIdAsync(id);
             if (destination is null) return NotFound($"Destination with ID {id} not found.");
 
-            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == guideId);
+            var guide = await _context.Guides.AsNoTracking().FirstOrDefaultAsync(g => g.UserId == guideId);
             if (guide is null) return Forbid("Guide profile not found.");
 
             if (destination.GuideId != guide.GuideId)
                 return Forbid("You do not have permission to edit this destination.");
 
+            string oldMediaUrl = destination.MainPhoto;
+
             _mapper.Map(dto, destination);
 
-            // تحديث الأنشطة المتعددة في التعديل
             if (dto.Activities != null)
             {
                 destination.Activities = string.Join(", ", dto.Activities);
@@ -190,21 +220,35 @@ namespace AbhaTop.API.Controllers
 
             if (dto.PhotoFile != null)
             {
+                if (!string.IsNullOrEmpty(oldMediaUrl))
+                {
+                    if (oldMediaUrl.Contains("cloudinary.com"))
+                        await _fileUpload.DeleteVideoAsync(oldMediaUrl);
+                    else
+                        await _fileUpload.DeleteImageAsync(oldMediaUrl);
+                }
+
                 var contentType = dto.PhotoFile.ContentType.ToLower();
                 destination.MainPhoto = contentType.Contains("video")
                     ? await _fileUpload.UploadVideoAsync(dto.PhotoFile)
                     : await _fileUpload.UploadImageAsync(dto.PhotoFile);
             }
+            else
+            {
+                destination.MainPhoto = oldMediaUrl;
+            }
 
             _destinationRepository.Update(destination);
 
             var responseDto = _mapper.Map<DestinationResponseDto>(destination);
+            responseDto.GuideNameAr = guide.NameAr ?? "";
+            responseDto.GuideNameEn = !string.IsNullOrEmpty(guide.NameEn) ? guide.NameEn : (guide.NameAr ?? "");
             responseDto.Activities = dto.Activities;
 
             return Ok(responseDto);
         }
 
-        // 7. DELETE: Soft delete logic
+        // 7. DELETE
         [HttpDelete("{id}")]
         [Authorize(Roles = "TourGuide,Admin,Employee")]
         public async Task<IActionResult> Delete(int id)
@@ -214,21 +258,42 @@ namespace AbhaTop.API.Controllers
             if (destination == null) return NotFound();
 
             var userRoles = User.FindAll(ClaimTypes.Role).Select(r => r.Value).ToList();
+            bool hasAdminAccess = userRoles.Contains("Admin") || userRoles.Contains("Employee");
 
-            if (userRoles.Contains("Admin") || userRoles.Contains("Employee"))
+            if (!hasAdminAccess)
             {
-                destination.IsDeleted = true;
-                _destinationRepository.Update(destination);
-                return Ok(new { Message = "Destination deleted successfully." });
+                var guide = await _context.Guides.AsNoTracking().FirstOrDefaultAsync(g => g.UserId == userId);
+                if (guide is null || destination.GuideId != guide.GuideId)
+                    return Forbid();
             }
 
-            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
-            if (guide is null || destination.GuideId != guide.GuideId)
-                return Forbid();
+            if (!string.IsNullOrEmpty(destination.MainPhoto))
+            {
+                if (destination.MainPhoto.Contains("cloudinary.com"))
+                    await _fileUpload.DeleteVideoAsync(destination.MainPhoto);
+                else
+                    await _fileUpload.DeleteImageAsync(destination.MainPhoto);
+            }
+
+            var galleryMedia = await _photoRepo.GetByEntityAsync(id, EntityType.Destination);
+            if (galleryMedia != null && galleryMedia.Any())
+            {
+                foreach (var media in galleryMedia)
+                {
+                    if (media.MediaType == MediaType.Video || media.Photo.Contains("cloudinary.com"))
+                        await _fileUpload.DeleteVideoAsync(media.Photo);
+                    else
+                        await _fileUpload.DeleteImageAsync(media.Photo);
+
+                    _photoRepo.Delete(media);
+                }
+            }
 
             destination.IsDeleted = true;
+            destination.MainPhoto = null;
+
             _destinationRepository.Update(destination);
-            return Ok(new { Message = "Destination deleted successfully." });
+            return Ok(new { Message = "Destination cleanly cleared." });
         }
 
         // 8. ADMIN: Get all soft-deleted items
@@ -265,7 +330,9 @@ namespace AbhaTop.API.Controllers
             foreach (var dest in destinations)
             {
                 var dto = _mapper.Map<DestinationResponseDto>(dest);
-                dto.GuideName = guide.NameAr;
+
+                dto.GuideNameAr = guide.NameAr ?? "";
+                dto.GuideNameEn = !string.IsNullOrEmpty(guide.NameEn) ? guide.NameEn : (guide.NameAr ?? "");
                 dto.GuidePhoto = guide.ProfilePhoto;
                 dto.Activities = !string.IsNullOrEmpty(dest.Activities)
                     ? dest.Activities.Split(", ").ToList()

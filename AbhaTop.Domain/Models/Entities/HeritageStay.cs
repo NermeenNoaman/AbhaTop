@@ -13,7 +13,7 @@ public partial class HeritageStay
 
     public string DescriptionEn { get; set; } = null!;
 
-    public string MainImage { get; set; } = null!;
+    public string? MainImage { get; set; } = null!;
 
     public decimal PricePerNight { get; set; }
 

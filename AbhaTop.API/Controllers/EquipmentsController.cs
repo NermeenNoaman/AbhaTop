@@ -77,13 +77,24 @@ namespace AbhaTop.API.Controllers
             if (equipment == null)
                 return NotFound($"Equipment with ID {id} not found.");
 
+            string oldImagePath = equipment.MainImage;
+
             // تحديث البيانات الأساسية
             _mapper.Map(dto, equipment);
 
-            // لو في صورة جديدة ارفعيها وحديثي الـ MainImage
             if (dto.PhotoFile != null)
             {
+                // 🎯 التعديل السحري 1: مسح الصورة القديمة من السيرفر فوراً قبل رفع الجديدة لمنع التراكم
+                if (!string.IsNullOrEmpty(oldImagePath))
+                {
+                    await _fileUploadService.DeleteImageAsync(oldImagePath);
+                }
+
                 equipment.MainImage = await _fileUploadService.UploadImageAsync(dto.PhotoFile);
+            }
+            else
+            {
+                equipment.MainImage = oldImagePath;
             }
 
             _repository.Update(equipment);
@@ -98,10 +109,18 @@ namespace AbhaTop.API.Controllers
             if (equipment == null)
                 return NotFound($"Equipment with ID {id} not found.");
 
-            equipment.IsDeleted = true;
-            _repository.Update(equipment);
+            // 🎯 التعديل السحري 2: مسح الصورة فيزيائياً من السيرفر فوراً لتوفير المساحة
+            if (!string.IsNullOrEmpty(equipment.MainImage))
+            {
+                await _fileUploadService.DeleteImageAsync(equipment.MainImage);
+            }
 
-            return Ok(new { Message = "Equipment deleted successfully." });
+            // الحفاظ على السجل النصي للإحصائيات في الداتابيز وتصفير خانة الصورة
+            equipment.IsDeleted = true;
+            equipment.MainImage = null; // 👈 تصبح null في الداتابيز بالملي كما طلبتِ
+
+            _repository.Update(equipment);
+            return Ok(new { Message = "Equipment deleted softly, and its physical image asset was permanently wiped from storage." });
         }
 
         [HttpGet("deleted")]

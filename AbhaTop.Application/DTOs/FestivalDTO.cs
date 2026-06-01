@@ -10,6 +10,8 @@ namespace AbhaTop.Application.DTOs
         public string TitleEn { get; set; } = null!;
         public string DescriptionAr { get; set; } = null!;
         public string DescriptionEn { get; set; } = null!;
+        public string? AgeRange { get; set; } = null!;
+        public decimal? TicketPrice { get; set; }
         public string LocationAr { get; set; } = null!;
         public string LocationEn { get; set; } = null!;
         public DateTime StartDate { get; set; }

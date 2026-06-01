@@ -16,7 +16,7 @@ namespace AbhaTop.Infrastructure.Repositories
         private readonly ApplicationDbContext _context;
 
         public DestinationRepository(ApplicationDbContext context)
-        : base(context)
+            : base(context)
         {
             _context = context;
         }
@@ -25,7 +25,7 @@ namespace AbhaTop.Infrastructure.Repositories
         {
             var query = _context.Destinations.AsQueryable();
 
-            // 🔥 تحديث لوجيك البحث والفلترة ليشمل الأنشطة واللوكيشن مع حماية كاملة ضد الـ Null
+            // 🔥 لوجيك البحث والفلترة ليشمل الأنشطة واللوكيشن مع حماية كاملة ضد الـ Null
             if (!string.IsNullOrWhiteSpace(parameters.SearchTerm))
             {
                 var term = parameters.SearchTerm.ToLower().Trim();
@@ -33,10 +33,8 @@ namespace AbhaTop.Infrastructure.Repositories
                 query = query.Where(d =>
                     d.TitleEn.ToLower().Contains(term) ||
                     d.TitleAr.ToLower().Contains(term) ||
-                    // الفلترة على المحافظة/الموقع
                     d.LocationAr.ToLower().Contains(term) ||
                     d.LocationEn.ToLower().Contains(term) ||
-                    // الفلترة الذكية على الأنشطة (مع حماية الحقل لو نل في الداتابيز يرجع Zero Match بدون أيرور)
                     (d.Activities != null && d.Activities.ToLower().Contains(term))
                 );
             }
@@ -44,14 +42,12 @@ namespace AbhaTop.Infrastructure.Repositories
             // Price Filter
             if (parameters.MinPrice.HasValue)
             {
-                query = query.Where(d =>
-                    d.Price >= parameters.MinPrice.Value);
+                query = query.Where(d => d.Price >= parameters.MinPrice.Value);
             }
 
             if (parameters.MaxPrice.HasValue)
             {
-                query = query.Where(d =>
-                    d.Price <= parameters.MaxPrice.Value);
+                query = query.Where(d => d.Price <= parameters.MaxPrice.Value);
             }
 
             // Sort
@@ -59,17 +55,37 @@ namespace AbhaTop.Infrastructure.Repositories
             {
                 "price_desc" => query.OrderByDescending(d => d.Price),
                 "price_asc" => query.OrderBy(d => d.Price),
-                _ => query.OrderBy(d => d.Id)
+                _ => query.OrderBy(d => d.Id) // ترتيب تصاعدي افتراضي بالـ Id
             };
 
-            // Pagination
+            // 1. حساب العدد الإجمالي للـ PagedResult أولاً
             var totalCount = await query.CountAsync();
 
+            // 2. 🎯 التأمين الشامل وجلب الداتا بأمان كامل ضد الـ Null
             var data = await query
+                .Select(d => new Destination
+                {
+                    Id = d.Id,
+                    GuideId = d.GuideId,
+                    Price = d.Price,
+                    DurationInDays = d.DurationInDays,
+                    IsDeleted = d.IsDeleted,
+
+                    // تحصين كل الحقول النصية لمنع كراش الـ SqlNullValueException
+                    TitleAr = d.TitleAr ?? "",
+                    TitleEn = d.TitleEn ?? "",
+                    LocationAr = d.LocationAr ?? "",
+                    LocationEn = d.LocationEn ?? "",
+                    DescriptionAr = d.DescriptionAr ?? "",
+                    DescriptionEn = d.DescriptionEn ?? "",
+                    MainPhoto = d.MainPhoto ?? "",
+                    Activities = d.Activities ?? ""
+                })
                 .Skip((parameters.PageNumber - 1) * parameters.PageSize)
                 .Take(parameters.PageSize)
                 .ToListAsync();
 
+            // 3. إرجاع النتيجة بالهيكل المطلوب للـ Interface
             return new PagedResult<Destination>
             {
                 Data = data,

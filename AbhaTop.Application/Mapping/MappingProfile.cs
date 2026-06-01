@@ -10,11 +10,12 @@ namespace AbhaTop.Application.Mapping
         public MappingProfile()
         {
             // ─── DESTINATIONS MAPPING ──────────────────────────────────────────
-            // ✅ تم تنظيف الـ PhotoUrls المكسور مع الحفاظ على ماب اسم وصورة المرشد كما هي
+            
             CreateMap<Destination, DestinationResponseDto>()
                 .ForMember(dest => dest.Activities, opt => opt.Ignore())
-                 .ForMember(dest => dest.GuideName, opt => opt.MapFrom(src => src.Guide.NameAr))
-                 .ForMember(dest => dest.GuidePhoto, opt => opt.MapFrom(src => src.Guide.ProfilePhoto));
+                .ForMember(dest => dest.GuideNameAr, opt => opt.MapFrom(src => src.Guide.NameAr ?? ""))
+                .ForMember(dest => dest.GuideNameEn, opt => opt.MapFrom(src => !string.IsNullOrEmpty(src.Guide.NameEn) ? src.Guide.NameEn : src.Guide.NameAr ?? ""))
+                .ForMember(dest => dest.GuidePhoto, opt => opt.MapFrom(src => src.Guide.ProfilePhoto));
 
             CreateMap<CreateDestinationDto, Destination>()
                 .ForMember(dest => dest.MainPhoto, opt => opt.Ignore());

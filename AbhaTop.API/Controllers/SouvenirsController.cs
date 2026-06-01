@@ -1,5 +1,4 @@
 ﻿using AbhaTop.Application.DTOs;
-using AbhaTop.Application.DTOs;
 using AbhaTop.Domain.Interfaces;
 using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Domain.QueryParameters;
@@ -29,7 +28,6 @@ namespace AbhaTop.API.Controllers
             _fileUploadService = fileUploadService;
         }
 
-        // 1. Get all souvenirs for the store
         [HttpGet]
         [AllowAnonymous]
         public async Task<ActionResult<IEnumerable<SouvenirDTO>>> GetAll([FromQuery] BaseQueryParameters parameters)
@@ -39,7 +37,6 @@ namespace AbhaTop.API.Controllers
             return Ok(result);
         }
 
-        // 2. Add a new souvenir (Product)
         [HttpPost]
         [Authorize(Roles = "Admin,Employee")]
         public async Task<ActionResult<SouvenirDTO>> Create([FromForm] CreateSouvenirDto dto)
@@ -48,7 +45,6 @@ namespace AbhaTop.API.Controllers
 
             if (dto.File != null)
             {
-                // رفع صورة التحفة للمجلد المحلي (SmarterASP)
                 item.MainImage = await _fileUploadService.UploadImageAsync(dto.File);
             }
 
@@ -56,8 +52,6 @@ namespace AbhaTop.API.Controllers
             return Ok(_mapper.Map<SouvenirDTO>(item));
         }
 
-        // 3. Update an existing souvenir (Price, Stock, etc.)
-        // PUT: api/Souvenirs/5
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Update(int id, [FromForm] UpdateSouvenirDto dto)
@@ -67,19 +61,30 @@ namespace AbhaTop.API.Controllers
             var existingItem = await _souvenirRepo.GetByIdAsync(id);
             if (existingItem == null) return NotFound(new { Message = "Souvenir not found" });
 
+            // الحفاظ على مسار الملف القديم قبل المابينج
+            string oldImagePath = existingItem.MainImage;
+
             _mapper.Map(dto, existingItem);
 
             if (dto.File != null)
             {
-                // تحديث الصورة في حال رفع ملف جديد
+                // تنظيف الملف القديم من السيرفر قبل استبداله بالجديد
+                if (!string.IsNullOrEmpty(oldImagePath))
+                {
+                    await _fileUploadService.DeleteImageAsync(oldImagePath);
+                }
+
                 existingItem.MainImage = await _fileUploadService.UploadImageAsync(dto.File);
+            }
+            else
+            {
+                existingItem.MainImage = oldImagePath; // استعادة المسار القديم لحمايته من المسح
             }
 
             _souvenirRepo.Update(existingItem);
             return NoContent();
         }
 
-        // 4. Delete a souvenir
         [HttpDelete("{id}")]
         [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Delete(int id)
@@ -87,10 +92,17 @@ namespace AbhaTop.API.Controllers
             var item = await _souvenirRepo.GetByIdAsync(id);
             if (item == null) return NotFound();
 
-            item.IsDeleted = true; 
-            _souvenirRepo.Update(item);
+            // تنظيف الهارد ومسح صورة التحفة الممسوحة فوراً
+            if (!string.IsNullOrEmpty(item.MainImage))
+            {
+                await _fileUploadService.DeleteImageAsync(item.MainImage);
+            }
 
-            return Ok(new { Message = "Souvenir deleted successfully (Soft Delete)." });
+            item.IsDeleted = true;
+            item.MainImage = null; // تصفير الحقل في الداتابيز للإحصائيات
+
+            _souvenirRepo.Update(item);
+            return Ok(new { Message = "Souvenir deleted successfully and image asset purged." });
         }
 
         [HttpGet("deleted")]
