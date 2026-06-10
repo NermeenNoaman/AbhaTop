@@ -5,7 +5,10 @@ using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Infrastructure.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 
 namespace AbhaTop.Infrastructure.Services;
 
@@ -14,7 +17,7 @@ public class DashboardService(
     UserManager<ApplicationUser> userManager) : IDashboardService
 {
     // ================================================================
-    // 1️⃣ ADMIN STATS: العدادات والكاردات الفوقية الشاملة بالملي (سريعة جداً)
+    // 1️⃣ ADMIN STATS: العدادات والكاردات الفوقية الشاملة بالملي
     // ================================================================
     public async Task<object> GetAdminStatsAsync()
     {
@@ -25,7 +28,6 @@ public class DashboardService(
         var activeCount = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Confirmed);
         var cancelledCount = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Cancelled);
         var completedCount = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Completed);
-
         var pendingCount = await bookingsQuery.CountAsync(b => b.Status == "Pending" || b.Status == BookingStatuses.Pending);
 
         var totalOrders = await ordersQuery.CountAsync();
@@ -47,7 +49,9 @@ public class DashboardService(
         var employeeRoleId = await context.Roles.AsNoTracking().Where(r => r.Name == "Employee").Select(r => r.Id).FirstOrDefaultAsync();
         var employeesCount = await context.UserRoles.AsNoTracking().CountAsync(ur => ur.RoleId == employeeRoleId);
 
+        // جلب عدادات المحتوى بما فيها المهرجانات التي تم إصلاحها 🎯
         var totalDestinations = await context.Destinations.AsNoTracking().CountAsync(d => !d.IsDeleted);
+        var totalFestivals = await context.Festivals.AsNoTracking().CountAsync(f => !f.IsDeleted);
         var totalHeritageStays = await context.HeritageStays.AsNoTracking().CountAsync(h => !h.IsDeleted);
         var totalEquipments = await context.Equipments.AsNoTracking().CountAsync(e => !e.IsDeleted);
         var totalTransportations = await context.Transportations.AsNoTracking().CountAsync(t => !t.IsDeleted);
@@ -74,6 +78,7 @@ public class DashboardService(
             TotalRevenue = totalRevenue,
 
             TotalDestinations = totalDestinations,
+            TotalFestivals = totalFestivals,
             TotalHeritageStays = totalHeritageStays,
             TotalEquipments = totalEquipments,
             TotalTransportations = totalTransportations,
@@ -82,7 +87,7 @@ public class DashboardService(
     }
 
     // ================================================================
-    // 2️⃣ ADMIN CHARTS: سحب بيانات الرسم البياني (تم حل خطأ الـ Build والبطء)
+    // 2️⃣ ADMIN CHARTS: سحب بيانات الرسم البياني
     // ================================================================
     public async Task<object> GetAdminChartsAsync()
     {
@@ -161,27 +166,24 @@ public class DashboardService(
     }
 
     // ================================================================
-    // 💼 EMPLOYEE - 1️⃣ STATS: العدادات والكاردات الفوقية والمحتوى التشغيلي
+    // 💼 EMPLOYEE - 1️⃣ STATS: العدادات الفوقية والمحتوى للموظف
     // ================================================================
     public async Task<object> GetEmployeeStatsAsync()
     {
         var bookingsQuery = context.Bookings.AsNoTracking();
         var ordersQuery = context.Orders.AsNoTracking();
 
-        // إحصائيات الحجوزات التشغيلية
         var bookingsCount = await bookingsQuery.CountAsync();
         var activeCount = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Confirmed);
         var cancelledCount = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Cancelled);
         var completedCount = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Completed);
         var pendingCount = await bookingsQuery.CountAsync(b => b.Status == "Pending" || b.Status == BookingStatuses.Pending);
 
-        // عدادات طلبات المتجر (بدون حساب الإيرادات المالية)
         var totalOrders = await ordersQuery.CountAsync();
         var pendingOrders = await ordersQuery.CountAsync(o => o.Status == "Pending");
         var completedOrders = await ordersQuery.CountAsync(o => o.Status == "Completed");
         var cancelledOrders = await ordersQuery.CountAsync(o => o.Status == "Cancelled");
 
-        // عدادات المستخدمين حسب الأدوار بكفاءة مباشرة
         var totalUsers = await context.Users.AsNoTracking().CountAsync();
 
         var touristRoleId = await context.Roles.AsNoTracking().Where(r => r.Name == "Tourist").Select(r => r.Id).FirstOrDefaultAsync();
@@ -193,8 +195,8 @@ public class DashboardService(
         var employeeRoleId = await context.Roles.AsNoTracking().Where(r => r.Name == "Employee").Select(r => r.Id).FirstOrDefaultAsync();
         var employeesCount = await context.UserRoles.AsNoTracking().CountAsync(ur => ur.RoleId == employeeRoleId);
 
-        // عدادات المحتوى الكلي المتاح في السيستم
         var totalDestinations = await context.Destinations.AsNoTracking().CountAsync(d => !d.IsDeleted);
+        var totalFestivals = await context.Festivals.AsNoTracking().CountAsync(f => !f.IsDeleted);
         var totalHeritageStays = await context.HeritageStays.AsNoTracking().CountAsync(h => !h.IsDeleted);
         var totalEquipments = await context.Equipments.AsNoTracking().CountAsync(e => !e.IsDeleted);
         var totalTransportations = await context.Transportations.AsNoTracking().CountAsync(t => !t.IsDeleted);
@@ -219,6 +221,7 @@ public class DashboardService(
             CancelledOrders = cancelledOrders,
 
             TotalDestinations = totalDestinations,
+            TotalFestivals = totalFestivals,
             TotalHeritageStays = totalHeritageStays,
             TotalEquipments = totalEquipments,
             TotalTransportations = totalTransportations,
@@ -227,11 +230,10 @@ public class DashboardService(
     }
 
     // ================================================================
-    // 💼 EMPLOYEE - 2️⃣ TOP LISTINGS: القوائم والترتيب الجداول (بدون أي أرباح)
+    // 💼 EMPLOYEE - 2️⃣ TOP LISTINGS: القوائم والترتيب للموظف
     // ================================================================
     public async Task<object> GetEmployeeTopListingsAsync()
     {
-        // أفضل 5 وجهات (بدون إيرادات مالية)
         var topDestStats = await context.BookingDetails.AsNoTracking()
             .Where(bd => bd.EntityType == BookingEntityType.Destination)
             .GroupBy(bd => bd.EntityId)
@@ -245,7 +247,6 @@ public class DashboardService(
             return new { Id = x.EntityId, TitleEn = d?.TitleEn ?? "—", TitleAr = d?.TitleAr ?? "—", MainPhoto = d?.MainPhoto, BookingsCount = x.BookingsCount };
         }).ToList();
 
-        // أفضل 5 نُزل ريفية حجزاً
         var heritageStats = await context.BookingDetails.AsNoTracking()
             .Where(bd => bd.EntityType == BookingEntityType.HeritageStay)
             .GroupBy(bd => bd.EntityId)
@@ -262,7 +263,6 @@ public class DashboardService(
             }
         }
 
-        // أفضل 5 مرشدين تقييماً (بدون رحلات مالية مكررة)
         var allGuides = await context.Guides.AsNoTracking().Where(g => !g.IsDeleted).ToListAsync();
         var guideIds = allGuides.Select(g => g.GuideId).ToList();
         var guideTripsCount = await context.BookingDetails.AsNoTracking().Where(bd => bd.GuideId.HasValue && guideIds.Contains(bd.GuideId.Value)).GroupBy(bd => bd.GuideId!.Value).Select(g => new { GuideId = g.Key, Count = g.Select(bd => bd.BookingNumber).Distinct().Count() }).ToListAsync();
@@ -283,7 +283,7 @@ public class DashboardService(
     }
 
     // ================================================================
-    // 🗺️ TOURGUIDE - 1️⃣ STATS: الـ 3 كاردات العلوية (تم إصلاح عد الحجوزات بالملي)
+    // 🗺️ TOURGUIDE - 1️⃣ STATS: الـ 3 كاردات العلوية لمرشد محدد
     // ================================================================
     public async Task<object> GetTourGuideStatsAsync(int userId)
     {
@@ -293,11 +293,9 @@ public class DashboardService(
         var now = DateTime.UtcNow;
         var todayOnly = DateOnly.FromDateTime(now);
 
-        // تصفية الاستعلام ليكون خاص بـ عمر محمد فقط ومنع الحجوزات الملغية
         var guideBookingDetailsQuery = context.BookingDetails.AsNoTracking()
             .Where(bd => bd.GuideId == guide.GuideId && bd.BookingNumberNavigation.Status != BookingStatuses.Cancelled);
 
-        // 🎯 الحل السحري: استخدام Distinct() لعد الحجوزات الحقيقية فقط (هتطلع 10 بالملي!)
         var totalTrips = await guideBookingDetailsQuery
             .Select(bd => bd.BookingNumber)
             .Distinct()
@@ -317,41 +315,36 @@ public class DashboardService(
 
         return new
         {
-            TotalTrips = totalTrips, // عمر محمد الحين هيظهر عنده 10 بالملي
+            TotalTrips = totalTrips,
             UpcomingTrips = upcomingTrips,
             TripsNeedingConfirmation = pendingConfirmation
         };
     }
 
     // ================================================================
-    // 🗺️ TOURGUIDE - 2️⃣ LISTINGS: حساب دقيق للمنتهية + أعلى 3 وجهات حجوزات
+    // 🗺️ TOURGUIDE - 2️⃣ LISTINGS: حساب دقيق للمنتهية + أعلى 3 وجهات
     // ================================================================
     public async Task<object> GetTourGuideListingsAsync(int userId)
     {
         var guide = await context.Guides.AsNoTracking().FirstOrDefaultAsync(g => g.UserId == userId && !g.IsDeleted);
         if (guide is null) return new { };
 
-        // 1. عدد العروض الخاصة به في المعروضات (الوجهات المضافة باسمه)
         var totalOffersCount = await context.Destinations.AsNoTracking()
             .CountAsync(d => d.GuideId == guide.GuideId && !d.IsDeleted);
 
-        // 2. تصفية جلب الحجوزات لتكون تابعة للمرشد ده بالملي وصاحب الحساب فقط 
         var guideBookingDetails = await context.BookingDetails.AsNoTracking()
             .Include(bd => bd.BookingNumberNavigation)
             .Where(bd => bd.GuideId == guide.GuideId && bd.BookingNumberNavigation.Status != BookingStatuses.Cancelled)
             .ToListAsync();
 
-        // 🎯 حساب الحجوزات الكلية المنظفة
         var totalBookingsCount = guideBookingDetails.Select(bd => bd.BookingNumber).Distinct().Count();
 
-        // 🎯 حساب عدد الرحلات المكتملة الخاصة به هو فقط بدقة (Distinct)
         var endedTripsCount = guideBookingDetails
             .Where(bd => bd.BookingNumberNavigation.Status == BookingStatuses.Completed)
             .Select(bd => bd.BookingNumber)
             .Distinct()
             .Count();
 
-        // 3. أشهر 3 وجهات حجوزات فقط تابعة له هو شخصياً
         var topDestStats = guideBookingDetails
             .Where(bd => bd.EntityType == BookingEntityType.Destination)
             .GroupBy(bd => bd.EntityId)

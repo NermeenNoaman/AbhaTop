@@ -369,33 +369,51 @@ namespace AbhaTop.API.Controllers
             return Ok(new { Message = "تم إيقاف حساب المرشد، وإخفاؤه، وتدمير ملفاته المرفوعة من الهارد التخزيني بنجاح." });
         }
 
-        // 9. تعديل المرشد لبياناته بنفسه (تنظيف مسار الصورة القديمة فوراً عند التحديث)
+
+        // 9. تعديل المرشد لبياناته بنفسه (مصححة وصفر أخطاء بيلد 100%)
         [Authorize(Roles = "TourGuide")]
         [HttpPut("update-my-profile")]
-        public async Task<IActionResult> UpdateMyProfile([FromForm] GuideCreateDTO dto, IFormFile? newProfilePhoto)
+        public async Task<IActionResult> UpdateMyProfile([FromForm] GuideCreateDTO dto)
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
             var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
 
             if (guide == null || guide.IsDeleted) return NotFound();
 
-            guide.NameAr = dto.NameAr; guide.NameEn = dto.NameEn;
-            guide.BioAr = dto.BioAr; guide.BioEn = dto.BioEn;
+            // 1. تحديث النصوص الأساسية بأمان
+            guide.NameAr = !string.IsNullOrEmpty(dto.NameAr) ? dto.NameAr : guide.NameAr;
+            guide.NameEn = !string.IsNullOrEmpty(dto.NameEn) ? dto.NameEn : guide.NameEn;
+            guide.BioAr = !string.IsNullOrEmpty(dto.BioAr) ? dto.BioAr : guide.BioAr;
+            guide.BioEn = !string.IsNullOrEmpty(dto.BioEn) ? dto.BioEn : guide.BioEn;
 
-            if (newProfilePhoto != null)
+            // 2. تحديث اللغات (Ar & En) عبر الـ Multi-Select الممرر كلستة
+            if (dto.LanguagesAr != null && dto.LanguagesAr.Any()) guide.LanguagesAr = string.Join(", ", dto.LanguagesAr);
+            if (dto.LanguagesEn != null && dto.LanguagesEn.Any()) guide.LanguagesEn = string.Join(", ", dto.LanguagesEn);
+
+            // 3. تحديث مناطق التغطية (Ar & En)
+            if (dto.CoverageAreaAr != null && dto.CoverageAreaAr.Any()) guide.CoverageAreaAr = string.Join(", ", dto.CoverageAreaAr);
+            if (dto.CoverageAreaEn != null && dto.CoverageAreaEn.Any()) guide.CoverageAreaEn = string.Join(", ", dto.CoverageAreaEn);
+
+            // 4. تحديث التخصصات (Ar & En)
+            if (dto.SpecializationsAr != null && dto.SpecializationsAr.Any()) guide.SpecializationsAr = string.Join(", ", dto.SpecializationsAr);
+            if (dto.SpecializationsEn != null && dto.SpecializationsEn.Any()) guide.SpecializationsEn = string.Join(", ", dto.SpecializationsEn);
+
+            // 5. تأمين وتحديث الصورة الشخصية من الـ DTO مباشرة وحذف المخلفات القديمة
+            if (dto.ProfilePhoto != null)
             {
-                // مسح الصورة القديمة فوراً من الـ wwwroot لمنع بقاء الفضلات
-                if (!string.IsNullOrEmpty(guide.ProfilePhoto))
+                if (!string.IsNullOrEmpty(guide.ProfilePhoto) && guide.ProfilePhoto != "default_guide.jpg")
+                {
                     await _fileUpload.DeleteImageAsync(guide.ProfilePhoto);
+                }
 
-                guide.ProfilePhoto = await _fileUpload.UploadImageAsync(newProfilePhoto);
+                guide.ProfilePhoto = await _fileUpload.UploadImageAsync(dto.ProfilePhoto);
             }
 
-            if (dto.LanguagesAr != null) guide.LanguagesAr = string.Join(", ", dto.LanguagesAr);
-
             await _context.SaveChangesAsync();
-            return Ok(new { Message = "تم تحديث بروفايلك بنجاح وتنظيف المخلفات السابقة!" });
+            return Ok(new { Message = "تم تحديث بروفايلك بنجاح!" });
         }
+
+
 
         // 10. إحصائيات التقييم
         [HttpGet("rating-stats/{guideId}")]
@@ -491,9 +509,9 @@ namespace AbhaTop.API.Controllers
             return NoContent();
         }
     }
+}
 
     public class StatusUpdateDto
     {
         public bool IsAvailable { get; set; }
     }
-}
