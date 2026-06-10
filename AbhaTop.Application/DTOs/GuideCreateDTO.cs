@@ -6,16 +6,16 @@ namespace AbhaTop.Application.DTOs
 {
     public class GuideCreateDTO
     {
-        public string? NameAr { get; set; } = null!;
-        public string? NameEn { get; set; } = null!;
-        public string? BioAr { get; set; } = null!;
-        public string? BioEn { get; set; } = null!;
+        public string? NameAr { get; set; }
+        public string? NameEn { get; set; }
+        public string? BioAr { get; set; }
+        public string? BioEn { get; set; }
 
-        public string? Tourismlicense { get; set; } = null!; 
-        public string? IDnumber { get; set; } = null!; 
+        public string? Tourismlicense { get; set; }
+        public string? IDnumber { get; set; }
 
-        public IFormFile? ProfilePhoto { get; set; } = null!;
-        public IFormFile? TourismlicensePDF { get; set; } = null!;
+        public IFormFile? ProfilePhoto { get; set; }
+        public IFormFile? TourismlicensePDF { get; set; }
 
         public List<string>? LanguagesAr { get; set; } = new();
         public List<string>? LanguagesEn { get; set; } = new();

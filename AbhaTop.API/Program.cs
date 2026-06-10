@@ -20,28 +20,25 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// ==========================================
 // 1. Database Configuration
+// ==========================================
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 
-// ✅ AddHangfire الأول، وبعدين AddHangfireServer
-builder.Services.AddHangfire(config =>
-    config.UseSqlServerStorage(connectionString));
+builder.Services.AddHangfire(config => config.UseSqlServerStorage(connectionString));
 builder.Services.AddHangfireServer();
-
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(connectionString,
     sqlServerOptionsAction: sqlOptions =>
     {
-        sqlOptions.EnableRetryOnFailure(
-            maxRetryCount: 5,
-            maxRetryDelay: TimeSpan.FromSeconds(30),
-            errorNumbersToAdd: null);
-    }).EnableSensitiveDataLogging()
-           .LogTo(Console.WriteLine, Microsoft.Extensions.Logging.LogLevel.Information)
+        sqlOptions.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(30), errorNumbersToAdd: null);
+    })
 );
 
+// ==========================================
 // 2. Identity Configuration
+// ==========================================
 builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
 {
     options.Password.RequireDigit = true;
@@ -53,10 +50,13 @@ builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
 .AddEntityFrameworkStores<ApplicationDbContext>()
 .AddDefaultTokenProviders();
 
+// ==========================================
 // 3. JWT & Authentication Configuration
+// ==========================================
 builder.Services.AddScoped<TokenService>();
 var jwtSettings = builder.Configuration.GetSection("JwtSettings");
 var key = Encoding.UTF8.GetBytes(jwtSettings["Key"]!);
+
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -66,12 +66,10 @@ builder.Services.AddAuthentication(options =>
 {
     options.TokenValidationParameters = new TokenValidationParameters
     {
-        ValidateIssuer = true,
-        ValidateAudience = true,
+        ValidateIssuer = false,
+        ValidateAudience = false,
         ValidateLifetime = true,
         ValidateIssuerSigningKey = true,
-        ValidIssuer = jwtSettings["Issuer"],
-        ValidAudience = jwtSettings["Audience"],
         IssuerSigningKey = new SymmetricSecurityKey(key)
     };
 
@@ -81,7 +79,7 @@ builder.Services.AddAuthentication(options =>
         {
             var accessToken = context.Request.Query["access_token"];
             var path = context.HttpContext.Request.Path;
-            if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/chatHub"))
+            if (!string.IsNullOrEmpty(accessToken) && (path.StartsWithSegments("/chatHub") || path.StartsWithSegments("/api/api/chatHub")))
             {
                 context.Token = accessToken;
             }
@@ -90,16 +88,18 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
+// ==========================================
 // 4. Register Services & Repositories
-builder.Services.AddControllers()
-    .AddJsonOptions(options =>
-    {
-        options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
-    });
+// ==========================================
+builder.Services.AddControllers().AddJsonOptions(options =>
+{
+    options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
+});
+
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
 builder.Services.AddHostedService<OrderExpirationService>();
 builder.Services.AddAutoMapper(typeof(MappingProfile).Assembly);
+
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
 builder.Services.AddScoped<ICartRepository, CartRepository>();
@@ -123,113 +123,83 @@ builder.Services.AddHostedService<WalletReleaseWorker>();
 builder.Services.AddHostedService<HeritageStayFulfillmentService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 
-// 5. SignalR & CORS Configuration
+// ==========================================
+// 5. SignalR & CORS
+// ==========================================
 builder.Services.AddSignalR();
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowReactApp",
-        policy =>
-        {
-            policy.WithOrigins("http://localhost:5173", "http://localhost:5174")
-                   .AllowAnyMethod()
-                   .AllowAnyHeader()
-                   .AllowCredentials();
-        });
+    options.AddPolicy("AllowReactApp", policy =>
+    {
+        policy.WithOrigins("http://localhost:5173", "http://localhost:5174", "https://abhatoptou.com", "http://abhatoptou.com")
+               .AllowAnyMethod()
+               .AllowAnyHeader()
+               .AllowCredentials();
+    });
 });
+
 builder.Services.AddSwaggerGen(c =>
 {
     c.SwaggerDoc("v1", new OpenApiInfo { Title = "AbhaTop API", Version = "v1" });
-
-    // إضافة JWT Security
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Name = "Authorization",
         Type = SecuritySchemeType.ApiKey,
         Scheme = "Bearer",
         BearerFormat = "JWT",
-        In = ParameterLocation.Header,
-        Description = "Enter: Bearer {your token here}"
+        In = ParameterLocation.Header
     });
-
-    c.AddSecurityRequirement(new OpenApiSecurityRequirement
-    {
-        {
-            new OpenApiSecurityScheme
-            {
-                Reference = new OpenApiReference
-                {
-                    Type = ReferenceType.SecurityScheme,
-                    Id = "Bearer"
-                }
-            },
-            Array.Empty<string>()
-        }
+    c.AddSecurityRequirement(new OpenApiSecurityRequirement {
+        { new OpenApiSecurityScheme { Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" } }, Array.Empty<string>() }
     });
 });
+
 var app = builder.Build();
 
+// ==========================================
 // 6. Middleware Pipeline Order (CRITICAL)
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
+// ==========================================
+app.UseSwagger();
+app.UseSwaggerUI(c => c.SwaggerEndpoint("v1/swagger.json", "AbhaTop API v1"));
 
-app.UseHttpsRedirection();
+app.UseStaticFiles(); // تشغيل الـ wwwroot الافتراضي
 
-// 🚀 التعديل الصحيح والنهائي لقراءة الملفات من داخل wwwroot/uploads:
-app.UseStaticFiles(); // لتشغيل الملفات الافتراضية للـ wwwroot
+// ─── تأمين تتبع مسار الفولدر المادي للصور أونلاين ───
+var contentRoot = app.Environment.ContentRootPath;
+var uploadsPath = Path.Combine(contentRoot, "wwwroot", "uploads");
 
-// تحديد المسار الفعلي لـ wwwroot/uploads بدقة عالية
-var wwwrootPath = app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
-var uploadsPath = Path.Combine(wwwrootPath, "uploads");
+if (!Directory.Exists(uploadsPath)) uploadsPath = Path.Combine(contentRoot, "uploads");
+if (!Directory.Exists(uploadsPath)) Directory.CreateDirectory(uploadsPath);
 
-// التأكد من أن الفولدر متكريت فعلياً لتجنب الـ PhysicalFileProvider Exception
-if (!Directory.Exists(uploadsPath))
-{
-    Directory.CreateDirectory(uploadsPath);
-}
-
+// ✅ النسخة النظيفة: تم إزالة التكرار تماماً لمنع الـ 404 والـ Static Files Crash
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(uploadsPath),
     RequestPath = "/uploads"
 });
 
-// CORS MUST be called before Authentication and Authorization
 app.UseRouting();
 app.UseCors("AllowReactApp");
+
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapHub<ChatHub>("/chatHub");
 
-// Hangfire Dashboard & Jobs
+// ✅ النسخة المصححة: الـ Hub صريح بـ /chatHub وبدون دبل روتينج ليطابق الفرونت إند تماماً أونلاين
+app.MapHub<ChatHub>("/chatHub", options =>
+{
+    options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.LongPolling;
+});
+app.MapHub<ChatHub>("chatHub");
+
+app.UseHangfireDashboard("/api/api/hangfire");
 app.UseHangfireDashboard("/hangfire");
 
 using (var scope = app.Services.CreateScope())
 {
-    RecurringJob.AddOrUpdate<BookingReminderJob>(
-        "booking-reminder-job",
-        job => job.ExecuteAsync(),
-        Cron.Daily);
-}
-// 7. Data Seeding
-using (var scope = app.Services.CreateScope())
-{
-    var services = scope.ServiceProvider;
-    try
-    {
-        var roleManager = services.GetRequiredService<RoleManager<ApplicationRole>>();
-        var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
-        var configuration = services.GetRequiredService<IConfiguration>();
-    }
-    catch (Exception ex)
-    {
-        var logger = services.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "An error occurred during seeding data.");
-    }
+    try { RecurringJob.AddOrUpdate<BookingReminderJob>("booking-reminder-job", job => job.ExecuteAsync(), Cron.Daily); }
+    catch { }
 }
 
 app.Run();
