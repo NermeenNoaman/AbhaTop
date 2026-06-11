@@ -162,5 +162,61 @@ namespace AbhaTop.Infrastructure.Repositories
                 .Include(b => b.BookingDetails)
                 .FirstOrDefaultAsync(b => b.BookingNumber == id);
         }
+
+        public async Task<Booking> BookAbroadDestinationAsync(Booking booking, BookingDetail detail)
+        {
+            var strategy = _context.Database.CreateExecutionStrategy();
+
+            return await strategy.ExecuteAsync(async () =>
+            {
+                using var transaction = await _context.Database.BeginTransactionAsync();
+                try
+                {
+                    await _context.Bookings.AddAsync(booking);
+                    await _context.SaveChangesAsync();
+
+                    detail.BookingNumber = booking.BookingNumber;
+                    await _context.BookingDetails.AddAsync(detail);
+                    await _context.SaveChangesAsync();
+
+                    await transaction.CommitAsync();
+                    return booking;
+                }
+                catch
+                {
+                    await transaction.RollbackAsync();
+                    throw;
+                }
+            });
+        }
+
+        public async Task<List<(DateOnly StartDate, DateOnly EndDate)>> GetBookedDatesForAbroadDestinationAsync(int abroadDestinationId)
+        {
+            var result = await _context.BookingDetails
+                .Where(bd =>
+                    bd.EntityId == abroadDestinationId &&
+                    bd.EntityType == BookingEntityType.AbroadDestination &&
+                    bd.BookingNumberNavigation.Status != BookingStatuses.Cancelled)
+                .Select(bd => new
+                {
+                    bd.BookingNumberNavigation.StartDate,
+                    EndDate = bd.BookingNumberNavigation.EndDate
+                })
+                .ToListAsync();
+
+            return result.Select(x => (x.StartDate, x.EndDate)).ToList();
+        }
+
+        public async Task<bool> IsAbroadDestinationAvailableAsync(int abroadDestinationId, DateOnly startDate, DateOnly endDate)
+        {
+            return !await _context.BookingDetails
+                .Where(bd =>
+                    bd.EntityId == abroadDestinationId &&
+                    bd.EntityType == BookingEntityType.AbroadDestination &&
+                    bd.BookingNumberNavigation.Status != BookingStatuses.Cancelled &&
+                    bd.BookingNumberNavigation.StartDate < endDate &&
+                    bd.BookingNumberNavigation.EndDate > startDate)
+                .AnyAsync();
+        }
     }
 }

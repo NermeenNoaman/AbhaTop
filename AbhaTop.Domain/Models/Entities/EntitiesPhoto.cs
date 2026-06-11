@@ -8,7 +8,8 @@ public enum EntityType
 {
     Destination,
     Festival,
-    HeritageStay
+    HeritageStay,
+    AbroadDestination
 }
 public enum MediaType
 {

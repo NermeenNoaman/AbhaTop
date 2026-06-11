@@ -6,7 +6,8 @@ namespace AbhaTop.Domain.Models.Entities;
 public enum BookingEntityType
 {
     Destination,
-    HeritageStay
+    HeritageStay,
+    AbroadDestination
 }
 public partial class Booking
 {

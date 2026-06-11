@@ -344,6 +344,53 @@ namespace AbhaTop.API.Controllers
             return Ok(dtos);
         }
 
+        [HttpGet("your-deleted")]
+        [Authorize(Roles = "TourGuide")]
+        public async Task<IActionResult> GetDeletedForTourGuide()
+        {
+            var guideId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == guideId);
+            if (guide is null) return Forbid("Guide profile not found.");
+            var data = await _context.Destinations
+                .IgnoreQueryFilters()
+                .Where(d => d.IsDeleted && d.GuideId == guide.GuideId)
+                .ToListAsync();
+
+            return Ok(_mapper.Map<IEnumerable<DestinationResponseDto>>(data));
+        }
+
+        [HttpPatch("restore/{id}")]
+        [Authorize(Roles = "Admin,Employee,TourGuide")]
+        public async Task<IActionResult> Restore(int id)
+        {
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
+            var destination = await _context.Destinations
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(d => d.Id == id && d.IsDeleted);
+
+            if (destination == null) return NotFound();
+
+            var userRoles = User.FindAll(ClaimTypes.Role).Select(r => r.Value).ToList();
+
+            // Admin أو Employee يقدر يرجع أي destination
+            if (userRoles.Contains("Admin") || userRoles.Contains("Employee"))
+            {
+                destination.IsDeleted = false;
+                _destinationRepository.Update(destination);
+                return Ok(new { Message = "Destination restored successfully." });
+            }
+
+            // TourGuide يقدر يرجع بتاعته بس
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
+            if (guide is null || destination.GuideId != guide.GuideId)
+                return Forbid();
+
+            destination.IsDeleted = false;
+            _destinationRepository.Update(destination);
+            return Ok(new { Message = "Destination restored successfully." });
+        }
+
+
         // -------------Photos APIs-----------------
 
         [HttpGet("{destinationId:int}/photos")]

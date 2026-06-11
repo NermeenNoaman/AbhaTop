@@ -32,6 +32,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
     public virtual DbSet<CartItem> CartItems { get; set; }
     public virtual DbSet<ChatRoom> ChatRooms { get; set; }
     public virtual DbSet<Destination> Destinations { get; set; }
+    public virtual DbSet<AbroadDestination> AbroadDestinations { get; set; }
     public virtual DbSet<EntitiesPhoto> EntitiesPhotos { get; set; }
     public virtual DbSet<Equipment> Equipments { get; set; }
     public virtual DbSet<WithdrawalRequest> WithdrawalRequests { get; set; }
@@ -165,6 +166,19 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, A
             entity.Property(e => e.TitleAr).HasMaxLength(50);
             entity.Property(e => e.TitleEn).HasMaxLength(50);
             entity.Property(e => e.DurationInDays).IsRequired(false);
+        });
+
+        modelBuilder.Entity<AbroadDestination>(entity =>
+        {
+            entity.Property(e => e.id).HasColumnName("id");
+            entity.Property(e => e.TitleAr).HasMaxLength(50);
+            entity.Property(e => e.TitleEn).HasMaxLength(50);
+            entity.Property(e => e.LocationAr).HasMaxLength(50);
+            entity.Property(e => e.LocationEn).HasMaxLength(50);
+            entity.Property(e => e.price).HasColumnType("decimal(9, 2)");
+            entity.Property(e => e.DurationInDays).IsRequired(false);
+            entity.Property(e => e.ActivitiesAr).IsRequired(false);
+            entity.Property(e => e.ActivitiesEn).IsRequired(false);
         });
 
         modelBuilder.Entity<EntitiesPhoto>(entity =>

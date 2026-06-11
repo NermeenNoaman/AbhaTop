@@ -122,6 +122,7 @@ builder.Services.AddScoped<BookingReminderJob>();
 builder.Services.AddHostedService<WalletReleaseWorker>();
 builder.Services.AddHostedService<HeritageStayFulfillmentService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddScoped<IAbroadDestinationRepository, AbroadDestinationRepository>();
 
 // ==========================================
 // 5. SignalR & CORS
@@ -199,7 +200,7 @@ app.UseHangfireDashboard("/hangfire");
 using (var scope = app.Services.CreateScope())
 {
     try { RecurringJob.AddOrUpdate<BookingReminderJob>("booking-reminder-job", job => job.ExecuteAsync(), Cron.Daily); }
-    catch { }
+    catch (Exception ex) { Console.WriteLine($"❌ BookingReminderJob registration failed: {ex.Message}"); }
 }
 
 app.Run();

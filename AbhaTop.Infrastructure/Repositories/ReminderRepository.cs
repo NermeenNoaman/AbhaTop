@@ -46,7 +46,9 @@ public class ReminderRepository : IReminderRepository
             .Include(b => b.BookingReminders)
             .Where(b => b.Status == BookingStatuses.Confirmed
                 && (b.StartDate == twoDaysBefore || b.StartDate == oneDayBefore)
-                && b.BookingDetails.Any(d => d.EntityType == BookingEntityType.Destination))
+                && b.BookingDetails.Any(d =>
+                    d.EntityType == BookingEntityType.Destination ||
+                    d.EntityType == BookingEntityType.AbroadDestination)) // ✅
             .ToListAsync();
     }
 
@@ -74,7 +76,8 @@ public class ReminderRepository : IReminderRepository
 
                 // لازم يكون Destination
                 && b.BookingDetails.Any(bd =>
-                    bd.EntityType == BookingEntityType.Destination)
+                    bd.EntityType == BookingEntityType.Destination ||
+                    bd.EntityType == BookingEntityType.AbroadDestination)
 
                 // مفيش Reminder قبل كدة
                 && !b.BookingReminders.Any(r =>

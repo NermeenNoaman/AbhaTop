@@ -49,7 +49,8 @@ public class BookingReminderJob
             if (alreadySent) continue;
 
             var detail = booking.BookingDetails
-                .FirstOrDefault(d => d.EntityType == BookingEntityType.Destination);
+                .FirstOrDefault(d => d.EntityType == BookingEntityType.Destination ||
+                d.EntityType == BookingEntityType.AbroadDestination);
 
             if (detail == null) continue;
 

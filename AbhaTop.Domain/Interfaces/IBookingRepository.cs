@@ -26,6 +26,13 @@ namespace AbhaTop.Domain.Interfaces
         Task<bool> IsDestinationAvailableAsync(int destinationId, DateOnly startDate, DateOnly endDate);
         Task<bool> IsHeritageStayAvailableAsync(int heritageStayId, DateOnly startDate, DateOnly endDate);
 
+
+        Task<Booking> BookAbroadDestinationAsync(Booking booking, BookingDetail detail);
+
+        Task<List<(DateOnly StartDate, DateOnly EndDate)>> GetBookedDatesForAbroadDestinationAsync(int abroadDestinationId);
+
+        Task<bool> IsAbroadDestinationAvailableAsync(int abroadDestinationId, DateOnly startDate, DateOnly endDate);
+
         // بوكينجات اليوزر
         Task<List<Booking>> GetUserBookingsAsync(int userId);
 

@@ -108,6 +108,26 @@ namespace AbhaTop.Application.Mapping
                 .ForMember(dest => dest.IsUsed, opt => opt.MapFrom(src => src.IsUsed))
                 .ForMember(dest => dest.DestinationName, opt => opt.Ignore())
                 .ForMember(dest => dest.HasGuide, opt => opt.Ignore());
+
+
+            // ─── ABROAD DESTINATIONS MAPPING ──────────────────────────────────────────
+            CreateMap<AbroadDestination, AbroadDestinationResponseDto>()
+                .ForMember(dest => dest.ActivitiesAr, opt => opt.Ignore())
+                .ForMember(dest => dest.ActivitiesEn, opt => opt.Ignore())
+                .ForMember(dest => dest.MediaGallery, opt => opt.Ignore());
+
+            CreateMap<CreateAbroadDestinationDto, AbroadDestination>()
+                .ForMember(dest => dest.MainPhoto, opt => opt.Ignore())
+                .ForMember(dest => dest.ActivitiesAr, opt => opt.Ignore())
+                .ForMember(dest => dest.ActivitiesEn, opt => opt.Ignore())
+                .ForMember(dest => dest.isDeleted, opt => opt.Ignore());
+
+            CreateMap<UpdateAbroadDestinationDto, AbroadDestination>()
+                .ForMember(dest => dest.MainPhoto, opt => opt.Ignore())
+                .ForMember(dest => dest.ActivitiesAr, opt => opt.Ignore())
+                .ForMember(dest => dest.ActivitiesEn, opt => opt.Ignore())
+                .ForMember(dest => dest.isDeleted, opt => opt.Ignore())
+                .ForMember(dest => dest.id, opt => opt.Ignore());
         }
     }
 }

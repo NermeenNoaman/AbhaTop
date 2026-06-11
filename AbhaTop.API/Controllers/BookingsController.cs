@@ -1,14 +1,15 @@
 ﻿using AbhaTop.Application.DTOs;
 using AbhaTop.Application.DTOs.Bookings;
 using AbhaTop.Domain.Interfaces;
+using AbhaTop.Domain.Models;
 using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Domain.QueryParameters;
 using AbhaTop.Infrastructure.Data;
+using AbhaTop.Infrastructure.Repositories;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
-using AbhaTop.Domain.Models;
 
 namespace AbhaTop.API.Controllers
 {
@@ -20,17 +21,20 @@ namespace AbhaTop.API.Controllers
         private readonly IBookingRepository _bookingRepo;
         private readonly IDestinationRepository _destinationRepo;
         private readonly IHeritageStayRepository _heritageStayRepo;
+        private readonly IAbroadDestinationRepository _abroadDestinationRepo;
 
         public BookingsController(
             ApplicationDbContext context,
             IBookingRepository bookingRepo,
             IDestinationRepository destinationRepo,
-            IHeritageStayRepository heritageStayRepo)
+            IHeritageStayRepository heritageStayRepo,
+            IAbroadDestinationRepository abroadDestinationRepo)
         {
             _context = context;
             _bookingRepo = bookingRepo;
             _destinationRepo = destinationRepo;
             _heritageStayRepo = heritageStayRepo;
+            _abroadDestinationRepo = abroadDestinationRepo;
         }
 
         // ─── Destination Booking ───────────────────────────────────────────
@@ -182,6 +186,78 @@ namespace AbhaTop.API.Controllers
                 });
         }
 
+        // BOOK ABROAD DESTINATION
+        [HttpPost("abroadDestination")]
+        [Authorize]
+        public async Task<IActionResult> BookAbroadDestination([FromBody] AbroadDestinationBookingCreateDTO dto)
+        {
+            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+            // 1. جيبي الـ AbroadDestination
+            var destination = await _context.AbroadDestinations
+                .FirstOrDefaultAsync(d => d.id == dto.AbroadDestinationId && !d.isDeleted);
+
+            if (destination is null)
+                return NotFound("AbroadDestination not found.");
+
+            // 2. حسبي الـ EndDate
+            DateOnly endDate;
+            if (destination.DurationInDays.HasValue)
+                endDate = dto.StartDate.AddDays(destination.DurationInDays.Value);
+            else if (dto.EndDate.HasValue)
+                endDate = dto.EndDate.Value;
+            else
+                return BadRequest("EndDate is required when destination has no fixed duration.");
+
+            // 3. تحققي من التوفر
+            var isAvailable = await _bookingRepo.IsAbroadDestinationAvailableAsync(
+                dto.AbroadDestinationId, dto.StartDate, endDate);
+
+            if (!isAvailable)
+                return Conflict("This destination is not available for the selected dates.");
+
+            // 4. احسبي السعر
+            var totalAmount = destination.price;
+
+            // 5. عملي الـ Booking
+            var booking = new Booking
+            {
+                UserId = userId,
+                TotalAmount = totalAmount,
+                BookingDate = DateOnly.FromDateTime(DateTime.Now),
+                StartDate = dto.StartDate,
+                EndDate = endDate,
+                PaymentMethod = dto.PaymentMethod,
+                Notes = dto.Notes,
+                Status = "Pending"
+            };
+
+            // 6. عملي الـ BookingDetail
+            var detail = new BookingDetail
+            {
+                EntityId = dto.AbroadDestinationId,
+                EntityType = BookingEntityType.AbroadDestination,
+                PriceAtBooking = destination.price,
+                NoOfAdults = dto.NoOfAdults,
+                NoOfChildren = dto.NoOfChildren,
+                NoOfElderly = dto.NoOfElderly,
+                GuideId = null  // مفيش Guide في AbroadDestination
+            };
+
+            // 7. احفظي في الـ DB
+            await _bookingRepo.BookAbroadDestinationAsync(booking, detail);
+
+            return Ok(new
+            {
+                booking.BookingNumber,
+                booking.TotalAmount,
+                booking.StartDate,
+                booking.EndDate,
+                booking.Status,
+                booking.PaymentMethod
+            });
+        }
+
         // ─── Availability ──────────────────────────────────────────────────
         [HttpGet("availability/destination/{id}")]
         [AllowAnonymous]
@@ -219,6 +295,28 @@ namespace AbhaTop.API.Controllers
             {
                 EntityId = id,
                 EntityType = "HeritageStay",
+                BookedPeriods = bookedDates.Select(d => new BookedPeriod
+                {
+                    StartDate = d.StartDate,
+                    EndDate = d.EndDate
+                }).ToList()
+            });
+        }
+
+        [HttpGet("availability/abroaddestination/{id}")]
+        [AllowAnonymous]
+        public async Task<IActionResult> GetAbroadDestinationAvailability(int id)
+        {
+            var destination = await _abroadDestinationRepo.GetByIdAsync(id);
+            if (destination is null)
+                return NotFound("AbroadDestination not found.");
+
+            var bookedDates = await _bookingRepo.GetBookedDatesForAbroadDestinationAsync(id);
+
+            return Ok(new BookedDatesDTO
+            {
+                EntityId = id,
+                EntityType = "AbroadDestination",
                 BookedPeriods = bookedDates.Select(d => new BookedPeriod
                 {
                     StartDate = d.StartDate,
@@ -306,6 +404,12 @@ namespace AbhaTop.API.Controllers
 
                         DestinationTitle = d.EntityType == BookingEntityType.Destination
                             ? _context.Destinations.Where(dest => dest.Id == d.EntityId).Select(dest => dest.TitleAr).FirstOrDefault()
+                            : "",
+                        AbroadDestinationTitle = d.EntityType == BookingEntityType.AbroadDestination
+                            ? _context.AbroadDestinations
+                                .Where(ad => ad.id == d.EntityId)
+                                .Select(ad => ad.TitleAr)
+                                .FirstOrDefault()
                             : "",
                         PropertyName = d.EntityType == BookingEntityType.HeritageStay
                             ? _context.HeritageStays.Where(h => h.Id == d.EntityId).Select(h => h.TitleAr).FirstOrDefault()
