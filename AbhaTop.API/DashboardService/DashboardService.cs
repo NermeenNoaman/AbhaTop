@@ -25,16 +25,31 @@ public class DashboardService(
         var ordersQuery = context.Orders.AsNoTracking();
 
         var bookingsCount = await bookingsQuery.CountAsync();
-        var activeCount = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Confirmed);
+        var activeCount   = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Confirmed);
         var cancelledCount = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Cancelled);
-        var completedCount = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Completed);
+
+        // الحجوزات المكتملة = حالتها Completed أو انتهى تاريخها (أوتوميشن التواريخ)
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var completedCount = await bookingsQuery.CountAsync(b =>
+            b.Status == BookingStatuses.Completed ||
+            (b.Status == BookingStatuses.Confirmed && b.EndDate <= today));
+
         var pendingCount = await bookingsQuery.CountAsync(b => b.Status == "Pending" || b.Status == BookingStatuses.Pending);
 
         var totalOrders = await ordersQuery.CountAsync();
-        var pendingOrders = await ordersQuery.CountAsync(o => o.Status == "Pending");
-        var completedOrders = await ordersQuery.CountAsync(o => o.Status == "Completed");
+
+        // الطلبات المعلقة = سُدّدت أونلاين لكن لم تُشحن / تُسلّم بعد
+        var pendingOrders = await ordersQuery.CountAsync(o => o.Status == "Processing" || o.Status == "Pending");
+
+        // الطلبات المكتملة = أكّد الأدمن التسليم
+        var completedOrders = await ordersQuery.CountAsync(o => o.Status == "Completed" || o.Status == "Delivered");
+
+        // الطلبات الملغية
         var cancelledOrders = await ordersQuery.CountAsync(o => o.Status == "Cancelled");
-        var totalOrdersRevenue = await ordersQuery.Where(o => o.Status == "Completed").SumAsync(o => (decimal?)o.GrandTotal) ?? 0.0m;
+
+        var totalOrdersRevenue = await ordersQuery
+            .Where(o => o.Status == "Completed" || o.Status == "Delivered")
+            .SumAsync(o => (decimal?)o.GrandTotal) ?? 0.0m;
 
         var totalRevenue = await bookingsQuery.Where(b => b.Status == BookingStatuses.Completed).SumAsync(b => (decimal?)b.TotalAmount) ?? 0.0m;
 
@@ -174,14 +189,26 @@ public class DashboardService(
         var ordersQuery = context.Orders.AsNoTracking();
 
         var bookingsCount = await bookingsQuery.CountAsync();
-        var activeCount = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Confirmed);
+        var activeCount   = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Confirmed);
         var cancelledCount = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Cancelled);
-        var completedCount = await bookingsQuery.CountAsync(b => b.Status == BookingStatuses.Completed);
+
+        // الحجوزات المكتملة = حالتها Completed أو انتهى تاريخها
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var completedCount = await bookingsQuery.CountAsync(b =>
+            b.Status == BookingStatuses.Completed ||
+            (b.Status == BookingStatuses.Confirmed && b.EndDate <= today));
+
         var pendingCount = await bookingsQuery.CountAsync(b => b.Status == "Pending" || b.Status == BookingStatuses.Pending);
 
         var totalOrders = await ordersQuery.CountAsync();
-        var pendingOrders = await ordersQuery.CountAsync(o => o.Status == "Pending");
-        var completedOrders = await ordersQuery.CountAsync(o => o.Status == "Completed");
+
+        // الطلبات المعلقة = Processing أو Pending
+        var pendingOrders = await ordersQuery.CountAsync(o => o.Status == "Processing" || o.Status == "Pending");
+
+        // الطلبات المكتملة = Completed أو Delivered
+        var completedOrders = await ordersQuery.CountAsync(o => o.Status == "Completed" || o.Status == "Delivered");
+
+        // الطلبات الملغية
         var cancelledOrders = await ordersQuery.CountAsync(o => o.Status == "Cancelled");
 
         var totalUsers = await context.Users.AsNoTracking().CountAsync();

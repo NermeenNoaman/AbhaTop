@@ -13,5 +13,6 @@ public interface IReminderRepository
     Task AddReminderAsync(BookingReminder reminder);
     Task<List<Booking>> GetBookingsNeedingRemindersAsync(DateOnly today);
     Task<List<Booking>> GetBookingsNeedingReviewRequestAsync(DateOnly today);
+    Task<Booking?> GetBookingByNumberAsync(int bookingNumber);
     Task SaveChangesAsync();
 }

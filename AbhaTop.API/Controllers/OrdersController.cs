@@ -3,6 +3,10 @@ using AbhaTop.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 
 namespace AbhaTop.API.Controllers
 {
@@ -18,9 +22,11 @@ namespace AbhaTop.API.Controllers
             _context = context;
         }
 
+        // 🎯 ميثود جلب الطلبات المعالجة بأعلى كفاءة أداء وسرعة (🚀 حماية من الـ N+1 Query Problem)
         [HttpGet("pending-orders")]
         public async Task<IActionResult> GetPendingOrders()
         {
+            // 1. جلب الطلبات الأساسية من الداتابيز أولاً
             var orders = await _context.Orders
                 .Include(o => o.User)
                 .Include(o => o.OrderItems)
@@ -28,8 +34,22 @@ namespace AbhaTop.API.Controllers
                 .OrderByDescending(o => o.OrderNumber)
                 .ToListAsync();
 
+            // 2. قفش كل الـ EntityIds للمنتجات المطلوبة في الفواتير دي بدون تكرار
+            var productIds = orders.SelectMany(o => o.OrderItems)
+                                   .Where(item => item.EntityType == "Product")
+                                   .Select(item => item.EntityId)
+                                   .Distinct()
+                                   .ToList();
+
+            // 3. سحب المنتجات دي كلها من جدول الـ Souvenirs بضربة واحدة وفورية للداتابيز وحفظها في Dictionary
+            var productsDictionary = await _context.Souvenirs
+                .Where(p => productIds.Contains(p.Id))
+                .AsNoTracking()
+                .ToDictionaryAsync(p => p.Id, p => p);
+
             var resultList = new List<AdminOrderListDto>();
 
+            // 4. البناء والربط السريع في الـ Memory بدون أي ضربات إضافية للداتابيز
             foreach (var order in orders)
             {
                 var orderDto = new AdminOrderListDto
@@ -46,10 +66,9 @@ namespace AbhaTop.API.Controllers
                 {
                     if (item.EntityType == "Product")
                     {
-                        var product = await _context.Souvenirs.FindAsync(item.EntityId);
-                        if (product != null)
+                        // القراءة الفورية والآمنة من الـ Dictionary في ثانية
+                        if (productsDictionary.TryGetValue(item.EntityId, out var product))
                         {
-                            // 💡 تعديل: بنضيف حقل الـ Quantity هنا عشان يظهر للأدمن في الـ Front
                             orderDto.Items.Add(new AdminOrderItemDetailDto
                             {
                                 ProductId = product.Id,
@@ -57,7 +76,7 @@ namespace AbhaTop.API.Controllers
                                 ProductNameEn = product.TitleEn,
                                 ProductImage = product.MainImage,
                                 Price = item.FinalPrice,
-                                Quantity = item.Quantity // 👈 إرسال الكمية المطلوبة للفرونت
+                                Quantity = item.Quantity // إرسال الكمية المطلوبة للفرونت
                             });
                         }
                     }
@@ -83,7 +102,7 @@ namespace AbhaTop.API.Controllers
                 return BadRequest(new { Message = "Invalid status. Allowed values are 'Completed' or 'Canceled'" });
             }
 
-            // 💡 تصليح مشكلة ارتجاع المخزن بالكمية الحقيقية الكاملة عند الإلغاء
+            // تصليح مشكلة ارتجاع المخزن بالكمية الحقيقية الكاملة عند الإلغاء
             if (dto.NewStatus == "Canceled" && order.Status != "Canceled")
             {
                 foreach (var item in order.OrderItems)
@@ -93,7 +112,7 @@ namespace AbhaTop.API.Controllers
                         var product = await _context.Souvenirs.FindAsync(item.EntityId);
                         if (product != null)
                         {
-                            // 🚀 التصليح السحري: بنزود المخزن بـ item.Quantity الفعلية (سواء 2 أو 5 أو 10) مش +1 ثابتة
+                            // بنزود المخزن بـ item.Quantity الفعلية (سواء 2 أو 5 أو 10) مش +1 ثابتة
                             product.Stock += item.Quantity;
                             _context.Souvenirs.Update(product);
                         }

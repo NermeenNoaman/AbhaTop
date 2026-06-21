@@ -209,7 +209,8 @@ namespace AbhaTop.API.Controllers
             if (destination.GuideId != guide.GuideId)
                 return Forbid("You do not have permission to edit this destination.");
 
-            string oldMediaUrl = destination.MainPhoto;
+            // 🎯 قفش رابط الميديا الحالي قبل التعديل لضمان تنظيفه سحابياً
+            string oldMediaUrl = destination.MainPhoto ?? "";
 
             _mapper.Map(dto, destination);
 
@@ -220,14 +221,16 @@ namespace AbhaTop.API.Controllers
 
             if (dto.PhotoFile != null)
             {
-                if (!string.IsNullOrEmpty(oldMediaUrl))
+                // 💡 التعديل السحري: طرد الملف القديم فوراً من كلاوديناري لو كان مرفوعاً أونلاين
+                if (!string.IsNullOrEmpty(oldMediaUrl) && oldMediaUrl.Contains("cloudinary.com"))
                 {
-                    if (oldMediaUrl.Contains("cloudinary.com"))
+                    if (oldMediaUrl.Contains("/video/") || oldMediaUrl.Contains("AbhaTop_Videos"))
                         await _fileUpload.DeleteVideoAsync(oldMediaUrl);
                     else
                         await _fileUpload.DeleteImageAsync(oldMediaUrl);
                 }
 
+                // رفع الملف الجديد (صورة أو فيديو) وحفظ المسار الجديد
                 var contentType = dto.PhotoFile.ContentType.ToLower();
                 destination.MainPhoto = contentType.Contains("video")
                     ? await _fileUpload.UploadVideoAsync(dto.PhotoFile)
@@ -235,6 +238,7 @@ namespace AbhaTop.API.Controllers
             }
             else
             {
+                // إذا لم يتم اختيار ملف جديد، نحتفظ بالقديم كما هو
                 destination.MainPhoto = oldMediaUrl;
             }
 
@@ -247,6 +251,7 @@ namespace AbhaTop.API.Controllers
 
             return Ok(responseDto);
         }
+
 
         // 7. DELETE
         [HttpDelete("{id}")]
@@ -267,33 +272,39 @@ namespace AbhaTop.API.Controllers
                     return Forbid();
             }
 
-            if (!string.IsNullOrEmpty(destination.MainPhoto))
+            // 🎯 التعديل السحري 1: تصفية الملف الأساسي (MainPhoto) فيزيائياً من كلاوديناري فوراً
+            if (!string.IsNullOrEmpty(destination.MainPhoto) && destination.MainPhoto.Contains("cloudinary.com"))
             {
-                if (destination.MainPhoto.Contains("cloudinary.com"))
+                if (destination.MainPhoto.Contains("/video/") || destination.MainPhoto.Contains("AbhaTop_Videos"))
                     await _fileUpload.DeleteVideoAsync(destination.MainPhoto);
                 else
                     await _fileUpload.DeleteImageAsync(destination.MainPhoto);
             }
 
+            // 🎯 التعديل السحري 2: لف على ألبوم الصور المربوط بالوجهة وصَفّيه بالكامل من كلاوديناري لمنع تراكم الفراغات
             var galleryMedia = await _photoRepo.GetByEntityAsync(id, EntityType.Destination);
             if (galleryMedia != null && galleryMedia.Any())
             {
                 foreach (var media in galleryMedia)
                 {
-                    if (media.MediaType == MediaType.Video || media.Photo.Contains("cloudinary.com"))
-                        await _fileUpload.DeleteVideoAsync(media.Photo);
-                    else
-                        await _fileUpload.DeleteImageAsync(media.Photo);
+                    if (!string.IsNullOrEmpty(media.Photo) && media.Photo.Contains("cloudinary.com"))
+                    {
+                        if (media.MediaType == MediaType.Video || media.Photo.Contains("/video/") || media.Photo.Contains("AbhaTop_Videos"))
+                            await _fileUpload.DeleteVideoAsync(media.Photo);
+                        else
+                            await _fileUpload.DeleteImageAsync(media.Photo);
+                    }
 
-                    _photoRepo.Delete(media);
+                    _photoRepo.Delete(media); // مسح سجلات المعرض التابع فوراً
                 }
             }
 
+            // عمل Soft Delete للكيان الرئيسي النصي في قاعدة البيانات وتصفير حقل الصورة بالملي كما طلبتِ
             destination.IsDeleted = true;
-            destination.MainPhoto = null;
+            destination.MainPhoto = null; // 👈 تصبح null لعدم ترك مسار معلق
 
             _destinationRepository.Update(destination);
-            return Ok(new { Message = "Destination cleanly cleared." });
+            return Ok(new { Message = "Destination cleanly cleared, and all associated media assets were permanently wiped from Cloudinary storage." });
         }
 
         // 8. ADMIN: Get all soft-deleted items

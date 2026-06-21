@@ -12,6 +12,9 @@ namespace AbhaTop.Application.DTOs
         public decimal CommissionRate { get; set; }
         public decimal VatPercentage { get; set; }
 
+        public decimal GuideSubscriptionFee { get; set; }
+        public bool IsGuideSubscriptionRequired { get; set; }
+
         [System.Text.Json.Serialization.JsonIgnore]
         public string? StartScreen { get; set; }
 

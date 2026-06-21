@@ -79,7 +79,7 @@ namespace AbhaTop.API.Controllers
             return Ok(_mapper.Map<SouvenirDTO>(item));
         }
 
-        // 3. تحديث بيانات الهدية (معالجة وتنظيف الصورة القديمة)
+        // 3. تحديث بيانات الهدية (🎯 تم التأمين والتنظيف من كلاوديناري بأمان)
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Update(int id, [FromForm] UpdateSouvenirDto dto)
@@ -89,14 +89,14 @@ namespace AbhaTop.API.Controllers
             var existingItem = await _context.Souvenirs.FirstOrDefaultAsync(s => s.Id == id);
             if (existingItem == null) return NotFound(new { Message = "Souvenir not found" });
 
-            string oldImagePath = existingItem.MainImage;
+            string oldImagePath = existingItem.MainImage ?? "";
 
             _mapper.Map(dto, existingItem);
 
             if (dto.File != null)
             {
-                // مسح الصورة القديمة فوراً من السيرفر قبل استبدالها لتوفير المساحة
-                if (!string.IsNullOrEmpty(oldImagePath) && oldImagePath != "default_product.jpg" && oldImagePath != "deleted_asset.jpg")
+                // 💡 التعديل السحري: طرد الصورة القديمة من كلاوديناري لو كانت مرفوعة أونلاين فعلياً وليست محلية
+                if (!string.IsNullOrEmpty(oldImagePath) && oldImagePath.Contains("cloudinary.com") && oldImagePath != "default_product.jpg" && oldImagePath != "deleted_asset.jpg")
                 {
                     try { await _fileUploadService.DeleteImageAsync(oldImagePath); } catch { }
                 }
@@ -113,7 +113,7 @@ namespace AbhaTop.API.Controllers
             return NoContent();
         }
 
-        // 4. حذف وإخفاء الهدية التذكارية (Soft Delete آمن مع تدمير الأصول الفيزيائية الفائضة)
+        // 4. حذف وإخفاء الهدية التذكارية (🎯 تنظيف فيزيائي حقيقي وفوري من كلاوديناري)
         [HttpDelete("{id}")]
         [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> Delete(int id)
@@ -121,19 +121,38 @@ namespace AbhaTop.API.Controllers
             var item = await _context.Souvenirs.FirstOrDefaultAsync(s => s.Id == id);
             if (item == null) return NotFound();
 
-            // 1. مسح الملف الفيزيائي الفعلي من السيرفر لتوفير المساحة
-            if (!string.IsNullOrEmpty(item.MainImage) && item.MainImage != "default_product.jpg" && item.MainImage != "deleted_asset.jpg")
+            // 💡 التعديل السحري: تطهير حقيقي وتدمير للملف من كلاوديناري لو المسار سحابي فعلياً
+            if (!string.IsNullOrEmpty(item.MainImage) && item.MainImage.Contains("cloudinary.com") && item.MainImage != "default_product.jpg" && item.MainImage != "deleted_asset.jpg")
             {
-                try { await _fileUploadService.DeleteImageAsync(item.MainImage); } catch { }
+                try
+                {
+                    // 🚀 خطوة استخراج الـ Public ID الاحترافية من الرابط الكامل
+                    // الرابط بيكون شكلة: https://res.cloudinary.com/demo/image/upload/v123456/AbhaTop_Images/souvenir_xyz.jpg
+                    // إحنا محتاجين نبعت لكلاوديناري: "AbhaTop_Images/souvenir_xyz"
+
+                    var uri = new System.Uri(item.MainImage);
+                    var segments = uri.AbsolutePath.Split('/');
+
+                    // قفش الفولدر واسم الملف (آخر عنصرين في المسار)
+                    var folderAndFile = segments[segments.Length - 2] + "/" + System.IO.Path.GetFileNameWithoutExtension(segments[segments.Length - 1]);
+
+                    // نبعت الـ Public ID المستخرج المظبوط لدالة الحذف
+                    await _fileUploadService.DeleteImageAsync(folderAndFile);
+                }
+                catch (System.Exception ex)
+                {
+                    // لو حابة تشوفي الأيرور في الـ Console أثناء التيست عشان تطمني
+                    System.Diagnostics.Debug.WriteLine($"Cloudinary Delete Failed: {ex.Message}");
+                }
             }
 
-            // 2. تحديث الحالة إلى ممسوح وتأمين الكارد بالخامة الافتراضية
+            // تحديث الحالة إلى ممسوح وتأمين الكارد بالخامة الافتراضية في الداتابيز
             item.IsDeleted = true;
             item.MainImage = "deleted_asset.jpg";
 
             _context.Souvenirs.Update(item);
             await _context.SaveChangesAsync();
-            return Ok(new { Message = "Souvenir deleted successfully and image asset purged safely." });
+            return Ok(new { Message = "Souvenir deleted successfully and image asset purged safely from storage." });
         }
 
         // 5. جلب العناصر المحذوفة للأدمن والمراجعة

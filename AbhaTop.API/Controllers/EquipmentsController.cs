@@ -77,29 +77,33 @@ namespace AbhaTop.API.Controllers
             if (equipment == null)
                 return NotFound($"Equipment with ID {id} not found.");
 
-            string oldImagePath = equipment.MainImage;
+            // 🎯 قفش رابط الصورة الحالي قبل ما المابينج يغير البيانات لضمان تنظيفه
+            string oldImagePath = equipment.MainImage ?? "";
 
             // تحديث البيانات الأساسية
             _mapper.Map(dto, equipment);
 
             if (dto.PhotoFile != null)
             {
-                // 🎯 التعديل السحري 1: مسح الصورة القديمة من السيرفر فوراً قبل رفع الجديدة لمنع التراكم
-                if (!string.IsNullOrEmpty(oldImagePath))
+                // 💡 التعديل السحري: طرد الصورة القديمة فوراً من كلاوديناري لو كانت مرفوعة أونلاين فعلياً
+                if (!string.IsNullOrEmpty(oldImagePath) && oldImagePath.Contains("cloudinary.com"))
                 {
                     await _fileUploadService.DeleteImageAsync(oldImagePath);
                 }
 
+                // رفع الصورة الجديدة وحفظ الرابط الحديث في قاعدة البيانات
                 equipment.MainImage = await _fileUploadService.UploadImageAsync(dto.PhotoFile);
             }
             else
             {
+                // إذا لم يتم رفع ملف جديد، نحتفظ بالرابط القديم كما هو
                 equipment.MainImage = oldImagePath;
             }
 
             _repository.Update(equipment);
             return Ok(_mapper.Map<EquipmentResponseDto>(equipment));
         }
+
 
         [HttpDelete("{id}")]
         [Authorize(Roles = "Admin,Employee")]
@@ -109,15 +113,15 @@ namespace AbhaTop.API.Controllers
             if (equipment == null)
                 return NotFound($"Equipment with ID {id} not found.");
 
-            // 🎯 التعديل السحري 2: مسح الصورة فيزيائياً من السيرفر فوراً لتوفير المساحة
-            if (!string.IsNullOrEmpty(equipment.MainImage))
+            // 🎯 التعديل السحري: مسح الصورة فيزيائياً من سيرفر كلاوديناري فوراً لو الرابط ينتمي له
+            if (!string.IsNullOrEmpty(equipment.MainImage) && equipment.MainImage.Contains("cloudinary.com"))
             {
                 await _fileUploadService.DeleteImageAsync(equipment.MainImage);
             }
 
-            // الحفاظ على السجل النصي للإحصائيات في الداتابيز وتصفير خانة الصورة
+            // الحفاظ على السجل النصي للإحصائيات في الداتابيز (Soft Delete) وتصفير خانة الصورة تماماً بالملي
             equipment.IsDeleted = true;
-            equipment.MainImage = null; // 👈 تصبح null في الداتابيز بالملي كما طلبتِ
+            equipment.MainImage = null; // 👈 تصبح null في الداتابيز لضمان نظافة البيانات كما طلبتِ
 
             _repository.Update(equipment);
             return Ok(new { Message = "Equipment deleted softly, and its physical image asset was permanently wiped from storage." });
@@ -127,12 +131,25 @@ namespace AbhaTop.API.Controllers
         [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> GetDeleted()
         {
+            // 1. جلب المعدات المعلمة كمحذوفة فقط مع تجاهل الفلاتر العامة
             var data = await _context.Equipments
                 .IgnoreQueryFilters()
                 .Where(e => e.IsDeleted)
                 .ToListAsync();
 
-            return Ok(_mapper.Map<IEnumerable<EquipmentResponseDto>>(data));
+            // 🎯 التأمين الاحترافي: لو أي معدة ممسوحة صورتها أصبحت NULL في الداتابيز، 
+            // بنحقن مكانها خامة افتراضية فوراً قبل الـ Mapper لمنع الـ NullReferenceException والكراش
+            foreach (var item in data)
+            {
+                if (string.IsNullOrEmpty(item.MainImage))
+                {
+                    item.MainImage = "deleted_asset.jpg"; // تقدري تغيريها لـ default_product.jpg حسب رغبتكِ
+                }
+            }
+
+            // 2. تحويل الداتا النظيفة والمؤمنة للـ DTO بأمان تام زيرو كراش
+            var equipmentDtos = _mapper.Map<IEnumerable<EquipmentResponseDto>>(data);
+            return Ok(equipmentDtos);
         }
 
         [HttpPatch("restore/{id}")]
@@ -147,8 +164,14 @@ namespace AbhaTop.API.Controllers
                 return NotFound($"Deleted equipment with ID {id} not found.");
 
             equipment.IsDeleted = false;
-            _repository.Update(equipment);
 
+            // تأمين الاستعادة: لو راجع وصورته ممسوحة أو null، بنديله خامة افتراضية للشاشات النشطة
+            if (equipment.MainImage == "deleted_asset.jpg" || string.IsNullOrEmpty(equipment.MainImage))
+            {
+                equipment.MainImage = "default_product.jpg";
+            }
+
+            _repository.Update(equipment);
             return Ok(new { Message = "Equipment restored successfully." });
         }
     }

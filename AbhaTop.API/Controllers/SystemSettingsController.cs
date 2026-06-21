@@ -4,6 +4,8 @@ using AbhaTop.Domain.Models.Entities;
 using AbhaTop.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System;
+using System.Threading.Tasks;
 
 namespace AbhaTop.API.Controllers
 {
@@ -32,28 +34,32 @@ namespace AbhaTop.API.Controllers
             return Ok(settings);
         }
 
+        // 🔄 UPDATE: تحديث الإعدادات وتنظيف ميديا الشاشة الترحيبية القديمة (فيديو أو صورة) بأمان
         [HttpPut]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> UpdateSettings([FromForm] SystemSettingDto dto)
         {
             var settings = await _settingsRepo.GetSettingsAsync() ?? new SystemSetting();
 
-            string oldMediaUrl = settings.StartScreen;
+            // 🎯 تأمين قفش رابط الميديا الحالي لمنع الـ NullReferenceException
+            string oldMediaUrl = settings.StartScreen ?? "";
 
             settings.CommissionRate = dto.CommissionRate;
             settings.VatPercentage = dto.VatPercentage;
 
             if (dto.File != null)
             {
-                // 🎯 مسح ميديا الشاشة الترحيبية القديمة فوراً من مكانها الصح لتوفير التكلفة
-                if (!string.IsNullOrEmpty(oldMediaUrl))
+                // 💡 التعديل السحري: طرد ميديا الشاشة الترحيبية القديمة فوراً لو كانت مرفوعة أونلاين فعلياً
+                if (!string.IsNullOrEmpty(oldMediaUrl) && oldMediaUrl.Contains("cloudinary.com"))
                 {
-                    if (oldMediaUrl.Contains("cloudinary.com"))
+                    // فحص ذكي ونظيف لنوع المسار لاستدعاء دالة الحذف المظبوطة بدون خلط
+                    if (oldMediaUrl.Contains("/video/") || oldMediaUrl.Contains("AbhaTop_Videos"))
                         await _fileUploadService.DeleteVideoAsync(oldMediaUrl);
                     else
                         await _fileUploadService.DeleteImageAsync(oldMediaUrl);
                 }
 
+                // رفع الملف الجديد مع تحديد نوعه (فيديو ترويجي أو صورة)
                 var contentType = dto.File.ContentType.ToLower();
                 if (contentType.Contains("video"))
                 {
@@ -66,7 +72,8 @@ namespace AbhaTop.API.Controllers
             }
             else
             {
-                settings.StartScreen = oldMediaUrl; // حماية المسار القديم من الضياع لو مفيش تعديل ملف
+                // إذا لم يتم رفع ملف جديد، نحتفظ بالرابط الحالي كما هو دون تغيير
+                settings.StartScreen = oldMediaUrl;
             }
 
             await _settingsRepo.UpdateSettingsAsync(settings);

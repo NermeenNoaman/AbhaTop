@@ -111,23 +111,27 @@ namespace AbhaTop.API.Controllers
             if (festival == null)
                 return NotFound($"Festival with ID {id} not found.");
 
-            string oldMediaUrl = festival.Image;
+            // 🎯 قفش رابط الميديا الحالي (صورة أو فيديو) قبل التعديل لضمان طرده سحابياً
+            string oldMediaUrl = festival.Image ?? "";
 
             _mapper.Map(dto, festival);
 
             festival.AgeRange = dto.AgeRange;
-            festival.TicketPrice = dto.TicketPrice; 
+            festival.TicketPrice = dto.TicketPrice;
 
             if (dto.File != null)
             {
-                if (!string.IsNullOrEmpty(oldMediaUrl))
+                // 💡 التعديل السحري: تدمير الملف القديم فوراً من كلاوديناري لو كان مرفوعاً أونلاين فعلياً
+                if (!string.IsNullOrEmpty(oldMediaUrl) && oldMediaUrl.Contains("cloudinary.com"))
                 {
-                    if (oldMediaUrl.Contains("cloudinary.com"))
+                    // فحص ذكي لنوع الفولدر أو المسار لاستدعاء الدالة المظبوطة
+                    if (oldMediaUrl.Contains("/video/") || oldMediaUrl.Contains("AbhaTop_Videos"))
                         await _fileUpload.DeleteVideoAsync(oldMediaUrl);
                     else
                         await _fileUpload.DeleteImageAsync(oldMediaUrl);
                 }
 
+                // رفع الملف الجديد مع تحديد نوعه (فيديو أو صورة)
                 var contentType = dto.File.ContentType.ToLower();
                 if (contentType.Contains("video"))
                 {
@@ -140,6 +144,7 @@ namespace AbhaTop.API.Controllers
             }
             else
             {
+                // إذا لم يتم رفع ملف جديد، نحتفظ بالرابط القديم كما هو
                 festival.Image = oldMediaUrl;
             }
 
@@ -156,32 +161,36 @@ namespace AbhaTop.API.Controllers
             if (festival == null)
                 return NotFound($"Festival with ID {id} not found.");
 
-            // 1. طرد وتدمير ملف المهرجان الرئيسي (صورة أو فيديو)
-            if (!string.IsNullOrEmpty(festival.Image))
+            // 1. طرد وتدمير ملف المهرجان الرئيسي (صورة أو فيديو) بشكل آمن ومفحوص
+            if (!string.IsNullOrEmpty(festival.Image) && festival.Image.Contains("cloudinary.com"))
             {
-                if (festival.Image.Contains("cloudinary.com"))
+                if (festival.Image.Contains("/video/") || festival.Image.Contains("AbhaTop_Videos"))
                     await _fileUpload.DeleteVideoAsync(festival.Image);
                 else
                     await _fileUpload.DeleteImageAsync(festival.Image);
             }
 
-            // 2. 🎯 التعديل السحري: إبادة وتطهير ألبوم ميديا المعرض (الصور والفيديوهات المتداخلة) من الهارد وكلاوديناري
+            // 2. إبادة وتطهير ألبوم ميديا المعرض (الصور والفيديوهات المتداخلة) من الهارد وكلاوديناري
             var galleryMedia = await _photoRepo.GetByEntityAsync(id, EntityType.Festival);
             if (galleryMedia != null && galleryMedia.Any())
             {
                 foreach (var media in galleryMedia)
                 {
-                    if (media.MediaType == MediaType.Video || media.Photo.Contains("cloudinary.com"))
-                        await _fileUpload.DeleteVideoAsync(media.Photo);
-                    else
-                        await _fileUpload.DeleteImageAsync(media.Photo);
+                    if (!string.IsNullOrEmpty(media.Photo) && media.Photo.Contains("cloudinary.com"))
+                    {
+                        if (media.MediaType == MediaType.Video || media.Photo.Contains("/video/") || media.Photo.Contains("AbhaTop_Videos"))
+                            await _fileUpload.DeleteVideoAsync(media.Photo);
+                        else
+                            await _fileUpload.DeleteImageAsync(media.Photo);
+                    }
 
                     _photoRepo.Delete(media); // حذف السجل من جدول الـ Photos نهائياً
                 }
             }
 
+            // عمل Soft Delete للكيان الرئيسي وتصفير حقل الصورة بالملي لمنع الكراشات
             festival.IsDeleted = true;
-            festival.Image = null; // تصفير الحقل في قاعدة البيانات ليصبح NULL بأمان
+            festival.Image = null; // 👈 تصبح null في قاعدة البيانات بالملي لتنظيف المسار القديم
 
             _repository.Update(festival);
             return Ok(new { Message = "Festival and its complete nested gallery assets were successfully purged from storage." });

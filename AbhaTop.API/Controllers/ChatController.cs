@@ -67,7 +67,7 @@ namespace AbhaTop.API.Controllers
             return Ok(newRoom);
         }
 
-        // 2. إرسال رسالة وتنبيه الطرف الآخر بالإيميل والـ SignalR مع حالة الـ Unread
+        // 2. إرسال رسالة وتنبيه الطرف الآخر بالإيميل والـ SignalR مع حماية ضد المرشدين المحذوفين 🔒
         [Authorize(Roles = "Tourist,TourGuide,ApprovedGuide")]
         [HttpPost("messages")]
         public async Task<IActionResult> SendMessage([FromBody] SendMessageDTO messageDto)
@@ -82,6 +82,14 @@ namespace AbhaTop.API.Controllers
                 .FirstOrDefaultAsync(r => r.Id == messageDto.RoomId);
 
             if (room == null) return NotFound();
+
+            // 🎯 التعديل السحري 3: فحص أمان فوري - لو كان الطرف الآخر في الغرفة مرشداً ممسوحاً، نمنع المحادثة فوراً
+            // نبحث في جدول المرشدين باستخدام الـ IgnoreQueryFilters للتأكد من حالة الـ IsDeleted للمرشد المرتبط بالـ UserId
+            var targetGuide = await _context.Guides.IgnoreQueryFilters().FirstOrDefaultAsync(g => g.UserId == room.GuideId);
+            if (targetGuide != null && targetGuide.IsDeleted)
+            {
+                return BadRequest("عذراً، هذا المرشد لم يعد متواجدًا في المنصة.");
+            }
 
             var newMessage = new Message
             {

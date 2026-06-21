@@ -9,7 +9,11 @@ using AbhaTop.Infrastructure.Repositories;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Security.Claims;
+using System.Threading.Tasks;
 
 namespace AbhaTop.API.Controllers
 {
@@ -19,121 +23,33 @@ namespace AbhaTop.API.Controllers
     {
         private readonly ApplicationDbContext _context;
         private readonly IBookingRepository _bookingRepo;
-        private readonly IDestinationRepository _destinationRepo;
-        private readonly IHeritageStayRepository _heritageStayRepo;
-        private readonly IAbroadDestinationRepository _abroadDestinationRepo;
 
-        public BookingsController(
-            ApplicationDbContext context,
-            IBookingRepository bookingRepo,
-            IDestinationRepository destinationRepo,
-            IHeritageStayRepository heritageStayRepo,
-            IAbroadDestinationRepository abroadDestinationRepo)
+        public BookingsController(ApplicationDbContext context, IBookingRepository bookingRepo)
         {
             _context = context;
             _bookingRepo = bookingRepo;
-            _destinationRepo = destinationRepo;
-            _heritageStayRepo = heritageStayRepo;
-            _abroadDestinationRepo = abroadDestinationRepo;
         }
 
-        // ─── Destination Booking ───────────────────────────────────────────
-        [HttpPost("destination")]
-        [Authorize(Roles = "Tourist")]
-        public async Task<IActionResult> BookDestination([FromBody] DestinationBookingCreateDTO dto)
-        {
-            var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-
-            var destination = await _destinationRepo.GetByIdAsync(dto.DestinationId);
-            if (destination == null || destination.IsDeleted)
-                return NotFound("Destination not found.");
-
-            DateOnly endDate;
-            if (destination.DurationInDays.HasValue)
-            {
-                endDate = dto.StartDate.AddDays(destination.DurationInDays.Value);
-            }
-            else
-            {
-                if (!dto.EndDate.HasValue)
-                    return BadRequest("EndDate is required for this destination.");
-                endDate = dto.EndDate.Value;
-            }
-
-            var isAvailable = await _bookingRepo.IsDestinationAvailableAsync(
-                dto.DestinationId, dto.StartDate, endDate);
-
-            if (!isAvailable)
-                return Conflict("Destination is already booked for the selected dates.");
-
-            decimal total = destination.Price;
-
-            var booking = new Booking
-            {
-                UserId = userId,
-                BookingDate = DateOnly.FromDateTime(DateTime.Today),
-                StartDate = dto.StartDate,
-                EndDate = endDate,
-                TotalAmount = total,
-                PaymentMethod = dto.PaymentMethod,
-                Notes = dto.Notes,
-                Status = "Pending"
-            };
-
-            var guide = await _context.Guides
-                .FirstOrDefaultAsync(g => g.GuideId == destination.GuideId);
-
-            var detail = new BookingDetail
-            {
-                EntityId = dto.DestinationId,
-                EntityType = BookingEntityType.Destination,
-                PriceAtBooking = destination.Price,
-                NoOfAdults = dto.NoOfAdults,
-                NoOfChildren = dto.NoOfChildren,
-                NoOfElderly = dto.NoOfElderly,
-                GuideId = guide?.GuideId,
-                Guide = guide
-            };
-
-            var result = await _bookingRepo.BookDestinationAsync(booking, detail);
-
-            return CreatedAtAction(nameof(GetBookings), new { },
-                new BookingResponseDTO
-                {
-                    BookingNumber = result.BookingNumber,
-                    EntityType = "Destination",
-                    EntityId = dto.DestinationId,
-                    EntityTitleAr = destination.TitleAr,
-                    EntityTitleEn = destination.TitleEn,
-                    StartDate = dto.StartDate,
-                    EndDate = endDate,
-                    TotalAmount = total,
-                    Status = "Pending",
-                    BookingDate = booking.BookingDate,
-                    NoOfAdults = dto.NoOfAdults,
-                    NoOfChildren = dto.NoOfChildren,
-                    NoOfElderly = dto.NoOfElderly,
-                    PaymentMethod = dto.PaymentMethod,
-                    Notes = dto.Notes
-                });
-        }
-
-        // ─── HeritageStay Booking ──────────────────────────────────────────
+        // ─── 1️⃣ الفحص القبلي للنُزل الريفية (منع التداخل فوراً قبل الذهاب للدفع) ───
         [HttpPost("heritagestay")]
         [Authorize(Roles = "Tourist")]
         public async Task<IActionResult> BookHeritageStay([FromBody] HeritageStayBookingCreateDTO dto)
         {
             var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
-            var heritageStay = await _heritageStayRepo.GetByIdAsync(dto.HeritageStayId);
+            var heritageStay = await _context.HeritageStays.FindAsync(dto.HeritageStayId);
             if (heritageStay == null || heritageStay.IsDeleted)
                 return NotFound("Heritage Stay not found.");
 
-            var isAvailable = await _bookingRepo.IsHeritageStayAvailableAsync(
-                dto.HeritageStayId, dto.StartDate, dto.EndDate);
+            // 🔒 فحص فوري لمنع تداخل التواريخ مع أي حجز مؤكد ومسدد فعلياً (Confirmed)
+            var hasOverlap = await _context.Bookings
+                .AsNoTracking()
+                .Where(b => b.Status == "Confirmed" &&
+                            b.BookingDetails.Any(d => d.EntityType == BookingEntityType.HeritageStay && d.EntityId == dto.HeritageStayId))
+                .AnyAsync(b => dto.StartDate <= b.EndDate && dto.EndDate >= b.StartDate);
 
-            if (!isAvailable)
-                return Conflict("Heritage Stay is already booked for the selected dates.");
+            if (hasOverlap)
+                return Conflict("عذراً، هذا النُزل الريفي محجوز بالفعل خلال الفترات المختارة، يرجى اختيار تواريخ أخرى!");
 
             int nights = dto.EndDate.DayNumber - dto.StartDate.DayNumber;
             if (nights <= 0)
@@ -141,191 +57,14 @@ namespace AbhaTop.API.Controllers
 
             decimal total = heritageStay.PricePerNight * nights;
 
-            var booking = new Booking
-            {
-                UserId = userId,
-                BookingDate = DateOnly.FromDateTime(DateTime.Today),
-                StartDate = dto.StartDate,
-                EndDate = dto.EndDate,
-                TotalAmount = total,
-                PaymentMethod = dto.PaymentMethod,
-                Notes = dto.Notes,
-                Status = "Pending"
-            };
-
-            var detail = new BookingDetail
-            {
-                EntityId = dto.HeritageStayId,
-                EntityType = BookingEntityType.HeritageStay,
-                PriceAtBooking = total,
-                NoOfAdults = dto.NoOfAdults,
-                NoOfChildren = dto.NoOfChildren,
-                NoOfElderly = dto.NoOfElderly
-            };
-
-            var result = await _bookingRepo.BookHeritageStayAsync(booking, detail);
-
-            return CreatedAtAction(nameof(GetBookings), new { },
-                new BookingResponseDTO
-                {
-                    BookingNumber = result.BookingNumber,
-                    EntityType = "HeritageStay",
-                    EntityId = dto.HeritageStayId,
-                    EntityTitleAr = heritageStay.TitleAr,
-                    EntityTitleEn = heritageStay.TitleEn,
-                    StartDate = dto.StartDate,
-                    EndDate = dto.EndDate,
-                    TotalAmount = total,
-                    Status = "Pending",
-                    BookingDate = booking.BookingDate,
-                    NoOfAdults = dto.NoOfAdults,
-                    NoOfChildren = dto.NoOfChildren,
-                    NoOfElderly = dto.NoOfElderly,
-                    PaymentMethod = dto.PaymentMethod,
-                    Notes = dto.Notes
-                });
-        }
-
-        // BOOK ABROAD DESTINATION
-        [HttpPost("abroadDestination")]
-        [Authorize]
-        public async Task<IActionResult> BookAbroadDestination([FromBody] AbroadDestinationBookingCreateDTO dto)
-        {
-            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-
-            // 1. جيبي الـ AbroadDestination
-            var destination = await _context.AbroadDestinations
-                .FirstOrDefaultAsync(d => d.id == dto.AbroadDestinationId && !d.isDeleted);
-
-            if (destination is null)
-                return NotFound("AbroadDestination not found.");
-
-            // 2. حسبي الـ EndDate
-            DateOnly endDate;
-            if (destination.DurationInDays.HasValue)
-                endDate = dto.StartDate.AddDays(destination.DurationInDays.Value);
-            else if (dto.EndDate.HasValue)
-                endDate = dto.EndDate.Value;
-            else
-                return BadRequest("EndDate is required when destination has no fixed duration.");
-
-            // 3. تحققي من التوفر
-            var isAvailable = await _bookingRepo.IsAbroadDestinationAvailableAsync(
-                dto.AbroadDestinationId, dto.StartDate, endDate);
-
-            if (!isAvailable)
-                return Conflict("This destination is not available for the selected dates.");
-
-            // 4. احسبي السعر
-            var totalAmount = destination.price;
-
-            // 5. عملي الـ Booking
-            var booking = new Booking
-            {
-                UserId = userId,
-                TotalAmount = totalAmount,
-                BookingDate = DateOnly.FromDateTime(DateTime.Now),
-                StartDate = dto.StartDate,
-                EndDate = endDate,
-                PaymentMethod = dto.PaymentMethod,
-                Notes = dto.Notes,
-                Status = "Pending"
-            };
-
-            // 6. عملي الـ BookingDetail
-            var detail = new BookingDetail
-            {
-                EntityId = dto.AbroadDestinationId,
-                EntityType = BookingEntityType.AbroadDestination,
-                PriceAtBooking = destination.price,
-                NoOfAdults = dto.NoOfAdults,
-                NoOfChildren = dto.NoOfChildren,
-                NoOfElderly = dto.NoOfElderly,
-                GuideId = null  // مفيش Guide في AbroadDestination
-            };
-
-            // 7. احفظي في الـ DB
-            await _bookingRepo.BookAbroadDestinationAsync(booking, detail);
-
             return Ok(new
             {
-                booking.BookingNumber,
-                booking.TotalAmount,
-                booking.StartDate,
-                booking.EndDate,
-                booking.Status,
-                booking.PaymentMethod
+                Message = "التواريخ متاحة بنجاح! جاري تحويلك لبوابة السداد أونلاين...",
+                TotalAmount = total
             });
         }
 
-        // ─── Availability ──────────────────────────────────────────────────
-        [HttpGet("availability/destination/{id}")]
-        [AllowAnonymous]
-        public async Task<IActionResult> GetDestinationAvailability(int id)
-        {
-            var destination = await _destinationRepo.GetByIdAsync(id);
-            if (destination == null || destination.IsDeleted)
-                return NotFound("Destination not found.");
-
-            var bookedDates = await _bookingRepo.GetBookedDatesForDestinationAsync(id);
-
-            return Ok(new BookedDatesDTO
-            {
-                EntityId = id,
-                EntityType = "Destination",
-                BookedPeriods = bookedDates.Select(d => new BookedPeriod
-                {
-                    StartDate = d.StartDate,
-                    EndDate = d.EndDate
-                }).ToList()
-            });
-        }
-
-        [HttpGet("availability/heritagestay/{id}")]
-        [AllowAnonymous]
-        public async Task<IActionResult> GetHeritageStayAvailability(int id)
-        {
-            var heritageStay = await _heritageStayRepo.GetByIdAsync(id);
-            if (heritageStay == null || heritageStay.IsDeleted)
-                return NotFound("Heritage Stay not found.");
-
-            var bookedDates = await _bookingRepo.GetBookedDatesForHeritageStayAsync(id);
-
-            return Ok(new BookedDatesDTO
-            {
-                EntityId = id,
-                EntityType = "HeritageStay",
-                BookedPeriods = bookedDates.Select(d => new BookedPeriod
-                {
-                    StartDate = d.StartDate,
-                    EndDate = d.EndDate
-                }).ToList()
-            });
-        }
-
-        [HttpGet("availability/abroaddestination/{id}")]
-        [AllowAnonymous]
-        public async Task<IActionResult> GetAbroadDestinationAvailability(int id)
-        {
-            var destination = await _abroadDestinationRepo.GetByIdAsync(id);
-            if (destination is null)
-                return NotFound("AbroadDestination not found.");
-
-            var bookedDates = await _bookingRepo.GetBookedDatesForAbroadDestinationAsync(id);
-
-            return Ok(new BookedDatesDTO
-            {
-                EntityId = id,
-                EntityType = "AbroadDestination",
-                BookedPeriods = bookedDates.Select(d => new BookedPeriod
-                {
-                    StartDate = d.StartDate,
-                    EndDate = d.EndDate
-                }).ToList()
-            });
-        }
-
-        // ─── Get Bookings (تعديل فلترة المرشد للوجهات فقط بناءً على طلبك) ────────────────
+        // ─── 2️⃣ جلب وعرض الحجوزات (مع الفلاتر والتبويبات والأتمتة لايف) ───
         [HttpGet]
         [Authorize]
         public async Task<IActionResult> GetBookings(
@@ -333,9 +72,33 @@ namespace AbhaTop.API.Controllers
             [FromQuery] string? status = null)
         {
             var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var query = _context.Bookings.AsNoTracking();
+            var today = DateOnly.FromDateTime(DateTime.Today);
 
-            bool isAdminOrEmployee = User.IsInRole("Admin") || User.IsInRole("Employee");
+            // ⚡ أوتوميشن الحجوزات المنتهية تلقائياً (حصرياً للنُزل الريفية HeritageStay والرحلات الخارجية AbroadDestination فقط 🔒)
+            var expiredStays = await _context.Bookings
+                .Where(b => b.Status == "Confirmed" && b.EndDate <= today &&
+                            b.BookingDetails.Any(d => d.EntityType == BookingEntityType.HeritageStay ||
+                                                      d.EntityType == BookingEntityType.AbroadDestination)) // 🎯 الفلتر السحري الشامل للحالتين ومنع الـ Local Destination
+                .ToListAsync();
+
+            if (expiredStays.Any())
+            {
+                foreach (var expiredBooking in expiredStays)
+                {
+                    expiredBooking.Status = "Completed";
+                    _context.BookingStatuses.Add(new BookingStatus
+                    {
+                        UserId = userId,
+                        BookingId = expiredBooking.BookingNumber,
+                        OldStatus = "Confirmed",
+                        NewStatus = "Completed",
+                        DateChange = today
+                    });
+                }
+                await _context.SaveChangesAsync();
+            }
+
+            var query = _context.Bookings.AsNoTracking().Where(b => b.Status != "Pending");
             bool isGuide = User.IsInRole("TourGuide") || User.IsInRole("ApprovedGuide");
 
             if (User.IsInRole("Tourist"))
@@ -347,28 +110,26 @@ namespace AbhaTop.API.Controllers
                 var guide = await _context.Guides.AsNoTracking().FirstOrDefaultAsync(g => g.UserId == userId);
                 if (guide == null) return NotFound("Guide profile not found.");
 
-                // 🎯 الحل المطلوب: لو الحجز نوعه وجهة (Destination) والمرشد ده مربوط بالوجهة دي، يظهر عنده علطول
-                query = query.Where(b => b.BookingDetails.Any(d =>
-                    d.GuideId == guide.GuideId ||
-                    (d.EntityType == BookingEntityType.Destination &&
-                     _context.Destinations.Any(dest => dest.Id == d.EntityId && dest.GuideId == guide.GuideId))
-                ));
+                query = query.Where(b => b.BookingDetails.Any(d => d.GuideId == guide.GuideId));
             }
 
-            var today = DateOnly.FromDateTime(DateTime.Today);
             if (!string.IsNullOrEmpty(status))
             {
-                if (status == "Completed")
+                if (status == "Upcoming")
                 {
-                    query = query.Where(b => b.Status == "Completed" || (b.Status == "Confirmed" && b.EndDate < today));
+                    query = query.Where(b => b.Status == "Confirmed" && b.StartDate > today);
                 }
-                else if (status == "Confirmed")
+                else if (status == "Current")
                 {
-                    query = query.Where(b => b.Status == "Confirmed" && b.EndDate >= today);
+                    query = query.Where(b => b.Status == "Confirmed" && b.StartDate <= today && b.EndDate > today);
                 }
-                else
+                else if (status == "Completed" || status == "Past")
                 {
-                    query = query.Where(b => b.Status == status);
+                    query = query.Where(b => b.Status == "Completed" || (b.Status == "Confirmed" && b.EndDate <= today));
+                }
+                else if (status == "Cancelled")
+                {
+                    query = query.Where(b => b.Status == "Cancelled");
                 }
             }
 
@@ -383,7 +144,7 @@ namespace AbhaTop.API.Controllers
                     BookingNumber = b.BookingNumber,
                     UserId = b.UserId,
                     UserName = b.User.FullName ?? "سائح مسجل",
-                    UserPhoneNumber = isGuide ? "" : (b.User.PhoneNumber ?? ""), // حجب رقم الهاتف للمرشد حماية للخصوصية
+                    UserPhoneNumber = b.User.PhoneNumber ?? "",
                     TotalAmount = b.TotalAmount,
                     BookingDate = b.BookingDate,
                     StartDate = b.StartDate,
@@ -392,7 +153,6 @@ namespace AbhaTop.API.Controllers
                     Notes = b.Notes,
                     Status = b.Status,
                     DateCancelled = b.DateCanselled,
-
                     BookingDetails = b.BookingDetails.Select(d => new
                     {
                         EntityId = d.EntityId,
@@ -401,30 +161,24 @@ namespace AbhaTop.API.Controllers
                         NoOfAdults = d.NoOfAdults,
                         NoOfChildren = d.NoOfChildren,
                         NoOfElderly = d.NoOfElderly,
-
-                        DestinationTitle = d.EntityType == BookingEntityType.Destination
-                            ? _context.Destinations.Where(dest => dest.Id == d.EntityId).Select(dest => dest.TitleAr).FirstOrDefault()
-                            : "",
-                        AbroadDestinationTitle = d.EntityType == BookingEntityType.AbroadDestination
-                            ? _context.AbroadDestinations
-                                .Where(ad => ad.id == d.EntityId)
-                                .Select(ad => ad.TitleAr)
-                                .FirstOrDefault()
-                            : "",
-                        PropertyName = d.EntityType == BookingEntityType.HeritageStay
-                            ? _context.HeritageStays.Where(h => h.Id == d.EntityId).Select(h => h.TitleAr).FirstOrDefault()
-                            : "",
-                        PropertyLocation = d.EntityType == BookingEntityType.HeritageStay
-                            ? _context.HeritageStays.Where(h => h.Id == d.EntityId).Select(h => h.LocationAr).FirstOrDefault()
-                            : "",
+                        DestinationTitle = d.EntityType == BookingEntityType.Destination ? _context.Destinations.Where(dest => dest.Id == d.EntityId).Select(dest => dest.TitleAr).FirstOrDefault() : "",
+                        AbroadDestinationTitle = d.EntityType == BookingEntityType.AbroadDestination ? _context.AbroadDestinations.Where(ad => ad.id == d.EntityId).Select(ad => ad.TitleAr).FirstOrDefault() : "",
+                        PropertyName = d.EntityType == BookingEntityType.HeritageStay ? _context.HeritageStays.Where(h => h.Id == d.EntityId).Select(h => h.TitleAr).FirstOrDefault() : "",
+                        PropertyLocation = d.EntityType == BookingEntityType.HeritageStay ? _context.HeritageStays.Where(h => h.Id == d.EntityId).Select(h => h.LocationAr).FirstOrDefault() : "",
                         GuideName = d.Guide != null && d.Guide.User != null ? d.Guide.User.FullName : "منصة أبهى توب الإدارية",
-                        GuideUserId = d.Guide != null ? d.Guide.UserId : 0
                     }).ToList()
-                })
-                .ToListAsync();
+                }).ToListAsync();
 
             var mappedList = optimizedData.Select(b => {
                 var firstDetail = b.BookingDetails.FirstOrDefault();
+                string displayStatus = b.Status;
+                if (b.Status == "Confirmed")
+                {
+                    if (b.StartDate > today) displayStatus = "Confirmed";
+                    else if (b.StartDate <= today && b.EndDate > today) displayStatus = "Confirmed";
+                    else if (b.EndDate <= today) displayStatus = "Completed";
+                }
+
                 return new
                 {
                     b.BookingNumber,
@@ -432,8 +186,7 @@ namespace AbhaTop.API.Controllers
                     b.UserName,
                     b.UserPhoneNumber,
                     GuideName = firstDetail?.GuideName ?? "منصة أبهى توب الإدارية",
-                    GuideUserId = firstDetail?.GuideUserId ?? 0,
-                    DestinationTitle = firstDetail?.DestinationTitle ?? "",
+                    DestinationTitle = firstDetail?.EntityType == "AbroadDestination" ? firstDetail?.AbroadDestinationTitle : (firstDetail?.DestinationTitle ?? ""),
                     PropertyName = firstDetail?.PropertyName ?? "",
                     PropertyLocation = firstDetail?.PropertyLocation ?? "",
                     b.TotalAmount,
@@ -442,38 +195,134 @@ namespace AbhaTop.API.Controllers
                     b.EndDate,
                     b.PaymentMethod,
                     b.Notes,
-                    b.Status,
+                    Status = displayStatus,
                     BookingType = firstDetail?.EntityType ?? "Unknown",
                     b.DateCancelled,
-                    BookingDetails = b.BookingDetails.Select(d => new {
-                        d.EntityId,
-                        d.EntityType,
-                        d.PriceAtBooking,
-                        d.NoOfAdults,
-                        d.NoOfChildren,
-                        d.NoOfElderly
-                    }).ToList()
+                    BookingDetails = b.BookingDetails.Select(d => new { d.EntityId, d.EntityType, d.PriceAtBooking, d.NoOfAdults, d.NoOfChildren, d.NoOfElderly }).ToList()
                 };
             }).ToList();
 
-            return Ok(new
-            {
-                data = mappedList,
-                totalCount,
-                parameters.PageNumber,
-                parameters.PageSize
-            });
+            return Ok(new { data = mappedList, totalCount, parameters.PageNumber, parameters.PageSize });
         }
 
+        // ─── 3️⃣ فحص إتاحة التواريخ للواجهات والنُزل (الميثودات الفرعية للفرونت إند) ───
+        [HttpGet("availability/destination/{id}")]
+        [AllowAnonymous]
+        public async Task<IActionResult> GetDestinationAvailability(int id)
+        {
+            var destination = await _context.Destinations.FindAsync(id);
+            if (destination == null || destination.IsDeleted)
+                return NotFound("Destination not found.");
+
+            var bookedDates = await _context.Bookings
+                .AsNoTracking()
+                .Where(b => b.Status == "Confirmed" && b.BookingDetails.Any(d => d.EntityType == BookingEntityType.Destination && d.EntityId == id))
+                .Select(b => new BookedPeriod { StartDate = b.StartDate, EndDate = b.EndDate })
+                .ToListAsync();
+
+            return Ok(new BookedDatesDTO { EntityId = id, EntityType = "Destination", BookedPeriods = bookedDates });
+        }
+
+        [HttpGet("availability/heritagestay/{id}")]
+        [AllowAnonymous]
+        public async Task<IActionResult> GetHeritageStayAvailability(int id)
+        {
+            var heritageStay = await _context.HeritageStays.FindAsync(id);
+            if (heritageStay == null || heritageStay.IsDeleted)
+                return NotFound("Heritage Stay not found.");
+
+            var bookedDates = await _context.Bookings
+                .AsNoTracking()
+                .Where(b => b.Status == "Confirmed" && b.BookingDetails.Any(d => d.EntityType == BookingEntityType.HeritageStay && d.EntityId == id))
+                .Select(b => new BookedPeriod { StartDate = b.StartDate, EndDate = b.EndDate })
+                .ToListAsync();
+
+            return Ok(new BookedDatesDTO { EntityId = id, EntityType = "HeritageStay", BookedPeriods = bookedDates });
+        }
+
+        [HttpGet("availability/abroaddestination/{id}")]
+        [AllowAnonymous]
+        public async Task<IActionResult> GetAbroadDestinationAvailability(int id)
+        {
+            var destination = await _context.AbroadDestinations.FindAsync(id);
+            if (destination == null || destination.isDeleted)
+                return NotFound("AbroadDestination not found.");
+
+            var bookedDates = await _context.Bookings
+                .AsNoTracking()
+                .Where(b => b.Status == "Confirmed" && b.BookingDetails.Any(d => d.EntityType == BookingEntityType.AbroadDestination && d.EntityId == id))
+                .Select(b => new BookedPeriod { StartDate = b.StartDate, EndDate = b.EndDate })
+                .ToListAsync();
+
+            return Ok(new BookedDatesDTO { EntityId = id, EntityType = "AbroadDestination", BookedPeriods = bookedDates });
+        }
+
+        // ─── 4️⃣ غرف المحادثات وتعديل التواريخ بواسطة المرشدين والأدمن ───
         [HttpGet("find-room-id")]
-        [Authorize(Roles = "Admin,Employee,TourGuide,ApprovedGuide")]
+        [Authorize]
         public async Task<IActionResult> FindChatRoomId([FromQuery] int touristId, [FromQuery] int guideUserId)
         {
-            var room = await _context.ChatRooms
-                .FirstOrDefaultAsync(r => r.TouristId == touristId && r.GuideId == guideUserId);
+            int actualGuideUserId = 0;
 
+            // 🎯 1. فحص ذكي: هل المعرف المرسل هو في الحقيقة رقم الحجز (BookingNumber)؟
+            var booking = await _context.Bookings
+                .Include(b => b.BookingDetails)
+                .FirstOrDefaultAsync(b => b.BookingNumber == guideUserId);
+
+            if (booking != null)
+            {
+                // إذا وجدنا حجز بهذا الرقم، نسحب المرشد المرتبط به فوراً من التفاصيل
+                var firstDetail = booking.BookingDetails.FirstOrDefault();
+                if (firstDetail != null && firstDetail.GuideId.HasValue)
+                {
+                    var guideRel = await _context.Guides.AsNoTracking()
+                        .FirstOrDefaultAsync(g => g.GuideId == firstDetail.GuideId.Value);
+                    if (guideRel != null) actualGuideUserId = guideRel.UserId;
+                }
+            }
+
+            // 🎯 2. لو مش رقم حجز، نتعامل معاه كـ GuideId أو UserId طبيعي كالفلو القديم
+            if (actualGuideUserId == 0)
+            {
+                var guide = await _context.Guides.AsNoTracking()
+                    .FirstOrDefaultAsync(g => g.GuideId == guideUserId || g.UserId == guideUserId);
+
+                if (guide != null)
+                {
+                    actualGuideUserId = guide.UserId;
+                }
+            }
+
+            // 🚨 حماية نهائية: لو لم نصل لمعرف المرشد بأي طريقة
+            if (actualGuideUserId == 0)
+            {
+                return NotFound("عذراً، لم يتم العثور على هوية المرشد المرتبط بهذا الحجز في السيستم.");
+            }
+
+            // 🔒 منع فتح غرفة مستخدم مع نفسه
+            if (touristId == actualGuideUserId)
+            {
+                return BadRequest("لا يمكن فتح محادثة مستخدم مع نفسه.");
+            }
+
+            // 🏢 3. البحث عن الغرفة الصحيحة بين السائح الفعلي والمرشد الفعلي
+            var room = await _context.ChatRooms.AsNoTracking()
+                .FirstOrDefaultAsync(r => r.TouristId == touristId && r.GuideId == actualGuideUserId);
+
+            // 🚀 4. لو الغرفة مش موجودة (أول مرة يتكلموا)، ننشئها فوراً لايف
             if (room == null)
-                return Ok(new { roomId = 0, message = "لم يتم بدء محادثة بين الطرفين بعد." });
+            {
+                var newRoom = new ChatRoom
+                {
+                    TouristId = touristId,
+                    GuideId = actualGuideUserId,
+                    CreatedAt = DateTime.UtcNow
+                };
+                await _context.ChatRooms.AddAsync(newRoom);
+                await _context.SaveChangesAsync();
+
+                return Ok(new { roomId = newRoom.Id, message = "تم إنشاء غرفة محادثة رسمية جديدة بين السائح والمرشد." });
+            }
 
             return Ok(new { roomId = room.Id });
         }
@@ -482,16 +331,15 @@ namespace AbhaTop.API.Controllers
         [Authorize(Roles = "TourGuide,ApprovedGuide")]
         public async Task<IActionResult> UpdateBookingDates(int id, [FromBody] UpdateBookingDatesDTO dto)
         {
-            var booking = await _bookingRepo.GetBookingWithDetailsAsync(id);
-            if (booking == null)
-                return NotFound("Booking record not found.");
+            var booking = await _context.Bookings.Include(b => b.BookingDetails).FirstOrDefaultAsync(b => b.BookingNumber == id);
+            if (booking == null) return NotFound("Booking record not found.");
 
             var guideUserId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
             var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == guideUserId);
             if (guide == null || !booking.BookingDetails.Any(d => d.GuideId == guide.GuideId))
                 return Forbid("You do not have permission to modify dates for this booking.");
 
-            if (booking.Status == BookingStatuses.Cancelled || booking.Status == BookingStatuses.Completed)
+            if (booking.Status == "Cancelled" || booking.Status == "Completed")
                 return BadRequest("Cannot reschedule a cancelled or fully completed booking.");
 
             if (dto.StartDate >= dto.EndDate)
@@ -500,60 +348,37 @@ namespace AbhaTop.API.Controllers
             booking.StartDate = dto.StartDate;
             booking.EndDate = dto.EndDate;
 
-            _bookingRepo.Update(booking);
+            _context.Bookings.Update(booking);
             await _context.SaveChangesAsync();
 
             return Ok(new { message = "Booking dates rescheduled successfully by the Guide.", startDate = booking.StartDate, endDate = booking.EndDate });
         }
 
+        // ─── 5️⃣ التحكم الإداري (تأكيد، إكمال، إلغاء الحجوزات) ───
         [HttpPatch("{id}/confirm")]
         [Authorize(Roles = "Admin,Employee,TourGuide,ApprovedGuide")]
         public async Task<IActionResult> ConfirmBooking(int id)
         {
-            var booking = await _bookingRepo.GetBookingWithDetailsAsync(id);
-            if (booking == null)
-                return NotFound("Booking not found.");
+            var booking = await _context.Bookings.Include(b => b.BookingDetails).FirstOrDefaultAsync(b => b.BookingNumber == id);
+            if (booking == null) return NotFound("Booking not found.");
 
-            if (User.IsInRole("TourGuide") || User.IsInRole("ApprovedGuide"))
-            {
-                var guideUserId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-                var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == guideUserId);
-                if (guide == null || !booking.BookingDetails.Any(d => d.GuideId == guide.GuideId))
-                    return Forbid();
-            }
+            if (booking.Status == "Confirmed") return BadRequest("Booking is already confirmed.");
 
-            if (booking.Status == BookingStatuses.Confirmed)
-                return BadRequest("Booking is already confirmed.");
-
-            var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-
-            var statusLog = new BookingStatus
-            {
-                UserId = userId,
-                BookingId = booking.BookingNumber,
-                OldStatus = booking.Status,
-                NewStatus = BookingStatuses.Confirmed,
-                DateChange = DateOnly.FromDateTime(DateTime.Today)
-            };
-
-            booking.Status = BookingStatuses.Confirmed;
-            _bookingRepo.Update(booking);
-            await _context.BookingStatuses.AddAsync(statusLog);
+            booking.Status = "Confirmed";
+            _context.Bookings.Update(booking);
             await _context.SaveChangesAsync();
 
             return Ok(new { message = "Booking confirmed successfully." });
         }
 
         [HttpPatch("{id}/complete")]
-        [Authorize(Roles = "Admin,Employee")] // 🎯 تأمين الباك إند الصارم ضد الـ TourGuide الحين
+        [Authorize(Roles = "Admin,Employee")]
         public async Task<IActionResult> CompleteBooking(int id)
         {
-            var booking = await _bookingRepo.GetBookingWithDetailsAsync(id);
-            if (booking == null)
-                return NotFound("Booking not found.");
+            var booking = await _context.Bookings.Include(b => b.BookingDetails).FirstOrDefaultAsync(b => b.BookingNumber == id);
+            if (booking == null) return NotFound("Booking not found.");
 
-            if (booking.Status == "Completed")
-                return BadRequest("Booking is already marked as completed.");
+            if (booking.Status == "Completed") return BadRequest("Booking is already marked as completed.");
 
             var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
             var firstDetail = booking.BookingDetails.FirstOrDefault();
@@ -565,32 +390,20 @@ namespace AbhaTop.API.Controllers
                 {
                     var settings = await _context.SystemSettings.FirstOrDefaultAsync();
                     decimal commissionRate = settings != null ? settings.CommissionRate : 20.00m;
-
                     decimal commissionAmount = booking.TotalAmount * (commissionRate / 100m);
                     decimal guideNetShare = booking.TotalAmount - commissionAmount;
 
                     var guideWallet = await _context.Wallets.FirstOrDefaultAsync(w => w.OwnerId == guide.UserId);
-                    if (guideWallet != null && guideWallet.PendingBalance >= guideNetShare)
+                    if (guideWallet != null)
                     {
-                        guideWallet.PendingBalance -= guideNetShare;
                         guideWallet.Balance += guideNetShare;
                         _context.Wallets.Update(guideWallet);
                     }
                 }
             }
 
-            var statusLog = new BookingStatus
-            {
-                UserId = userId,
-                BookingId = booking.BookingNumber,
-                OldStatus = booking.Status,
-                NewStatus = "Completed",
-                DateChange = DateOnly.FromDateTime(DateTime.Today)
-            };
-
             booking.Status = "Completed";
-            _bookingRepo.Update(booking);
-            await _context.BookingStatuses.AddAsync(statusLog);
+            _context.Bookings.Update(booking);
             await _context.SaveChangesAsync();
 
             return Ok(new { message = "Booking completed successfully by Administration." });
@@ -601,49 +414,17 @@ namespace AbhaTop.API.Controllers
         public async Task<IActionResult> CancelBooking(int id)
         {
             var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var booking = await _context.Bookings.Include(b => b.BookingDetails).FirstOrDefaultAsync(b => b.BookingNumber == id);
+            if (booking == null) return NotFound("Booking not found.");
 
-            var booking = await _context.Bookings
-                .Include(b => b.BookingDetails)
-                .FirstOrDefaultAsync(b => b.BookingNumber == id);
+            if (User.IsInRole("Tourist") && booking.UserId != userId) return Forbid();
 
-            if (booking == null)
-            {
-                return NotFound("Booking not found.");
-            }
+            if (booking.Status == "Cancelled") return BadRequest("Booking is already cancelled.");
 
-            if (User.IsInRole("Tourist"))
-            {
-                if (booking.UserId != userId) return Forbid();
-            }
-            else if (User.IsInRole("TourGuide") || User.IsInRole("ApprovedGuide"))
-            {
-                var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
-                if (guide == null) return NotFound("Guide profile not found.");
-
-                var hasAccess = booking.BookingDetails.Any(d => d.GuideId == guide.GuideId);
-                if (!hasAccess) return Forbid();
-            }
-
-            if (booking.Status == BookingStatuses.Cancelled)
-                return BadRequest("Booking is already cancelled.");
-
-            if (booking.Status == BookingStatuses.Completed)
-                return BadRequest("Cannot cancel a completed booking.");
-
-            var statusLog = new BookingStatus
-            {
-                UserId = userId,
-                BookingId = booking.BookingNumber,
-                OldStatus = booking.Status,
-                NewStatus = BookingStatuses.Cancelled,
-                DateChange = DateOnly.FromDateTime(DateTime.Today)
-            };
-
-            booking.Status = BookingStatuses.Cancelled;
+            booking.Status = "Cancelled";
             booking.DateCanselled = DateOnly.FromDateTime(DateTime.Today);
 
-            _bookingRepo.Update(booking);
-            await _context.BookingStatuses.AddAsync(statusLog);
+            _context.Bookings.Update(booking);
             await _context.SaveChangesAsync();
 
             return Ok(new { message = "Booking cancelled successfully." });

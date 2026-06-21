@@ -120,7 +120,6 @@ namespace AbhaTop.API.Controllers
                 _mapper.Map<HeritageStayResponseDto>(heritageStay));
         }
 
-        // 4. UPDATE: تسييف تعديل الصورة الرئيسية للنزل الريفي (تم تقفيل الثغرة)
         // 4. UPDATE: تسييف تعديل الصورة الرئيسية للنزل الريفي مع تنظيف السيرفر فوري
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin,Employee")]
@@ -129,22 +128,24 @@ namespace AbhaTop.API.Controllers
             var heritageStay = await _repository.GetByIdAsync(id);
             if (heritageStay == null) return NotFound();
 
-            // 🎯 الاحتفاظ بالرابط القديم للتنظيف من السيرفر أو Cloudinary
-            string oldMediaUrl = heritageStay.MainImage;
+            // 🎯 الاحتفاظ بالرابط القديم للتحقق والتنظيف السحابي الآمن
+            string oldMediaUrl = heritageStay.MainImage ?? "";
 
             _mapper.Map(dto, heritageStay);
 
             if (dto.PhotoFile != null)
             {
-                // مسح الملف القديم فوراً من مكانه التخزيني الصحيح لمنع التراكم
-                if (!string.IsNullOrEmpty(oldMediaUrl))
+                // 💡 التعديل السحري: تدمير الملف القديم فوراً من كلاوديناري لو كان مرفوعاً أونلاين فعلياً
+                if (!string.IsNullOrEmpty(oldMediaUrl) && oldMediaUrl.Contains("cloudinary.com"))
                 {
-                    if (oldMediaUrl.Contains("cloudinary.com"))
+                    // فحص ذكي لنوع المسار لاستدعاء الدالة المظبوطة منعاً لأي خلط
+                    if (oldMediaUrl.Contains("/video/") || oldMediaUrl.Contains("AbhaTop_Videos"))
                         await _fileUpload.DeleteVideoAsync(oldMediaUrl);
                     else
                         await _fileUpload.DeleteImageAsync(oldMediaUrl);
                 }
 
+                // رفع الملف الجديد مع تحديد نوعه (فيديو أو صورة)
                 var contentType = dto.PhotoFile.ContentType.ToLower();
                 heritageStay.MainImage = contentType.Contains("video")
                     ? await _fileUpload.UploadVideoAsync(dto.PhotoFile)
@@ -152,7 +153,8 @@ namespace AbhaTop.API.Controllers
             }
             else
             {
-                heritageStay.MainImage = oldMediaUrl; // حماية الملف القديم لو مفيش تعديل للصورة
+                // إذا لم يتم رفع ملف جديد، نحتفظ بالرابط القديم كما هو دون تغيير
+                heritageStay.MainImage = oldMediaUrl;
             }
 
             _repository.Update(heritageStay);
@@ -168,37 +170,40 @@ namespace AbhaTop.API.Controllers
             if (heritageStay == null)
                 return NotFound($"Heritage Stay with ID {id} not found.");
 
-            // 1. تنظيف السيرفر فوراً وطرد الصورة الرئيسية
-            if (!string.IsNullOrEmpty(heritageStay.MainImage))
+            // 1. تنظيف السيرفر فوراً وطرد الصورة أو الفيديو الرئيسي بشكل آمن ومفحوص
+            if (!string.IsNullOrEmpty(heritageStay.MainImage) && heritageStay.MainImage.Contains("cloudinary.com"))
             {
-                if (heritageStay.MainImage.Contains("cloudinary.com"))
+                if (heritageStay.MainImage.Contains("/video/") || heritageStay.MainImage.Contains("AbhaTop_Videos"))
                     await _fileUpload.DeleteVideoAsync(heritageStay.MainImage);
                 else
                     await _fileUpload.DeleteImageAsync(heritageStay.MainImage);
             }
 
-            // 2. 🎯 التعديل السحري: جلب وتدمير ألبوم الصور المعرض المربوطة بالنزل من السيرفر والداتابيز
+            // 2. تدمير وتطهير ألبوم صور معرض النزل (EntitiesPhotos) بالكامل من السحاب والداتابيز
             var galleryPhotos = await _photoRepo.GetByEntityAsync(id, EntityType.HeritageStay);
             if (galleryPhotos != null && galleryPhotos.Any())
             {
                 foreach (var photo in galleryPhotos)
                 {
-                    // حذف الملف الفيزيائي من السيرفر أو الكلاود حسب نوعه
-                    if (photo.MediaType == MediaType.Video || photo.Photo.Contains("cloudinary.com"))
-                        await _fileUpload.DeleteVideoAsync(photo.Photo);
-                    else
-                        await _fileUpload.DeleteImageAsync(photo.Photo);
+                    if (!string.IsNullOrEmpty(photo.Photo) && photo.Photo.Contains("cloudinary.com"))
+                    {
+                        if (photo.MediaType == MediaType.Video || photo.Photo.Contains("/video/") || photo.Photo.Contains("AbhaTop_Videos"))
+                            await _fileUpload.DeleteVideoAsync(photo.Photo);
+                        else
+                            await _fileUpload.DeleteImageAsync(photo.Photo);
+                    }
 
-                    // حذف السجل من جدول الـ Photos
+                    // حذف السجل نهائياً من جدول الـ Photos التابع
                     _photoRepo.Delete(photo);
                 }
             }
 
+            // عمل Soft Delete للكيان الرئيسي وتصفير حقل الصورة بالملي لمنع المسارات المعلقة
             heritageStay.IsDeleted = true;
-            heritageStay.MainImage = null; // تصفير حقل الصورة في الداتابيز للإحصائيات النظيفة بدون كراش
+            heritageStay.MainImage = null; // 👈 تصبح null في قاعدة البيانات النظيفة مية بالمية
 
             _repository.Update(heritageStay);
-            return Ok(new { Message = "Heritage Stay and its entire media gallery gallery were permanently purged from storage." });
+            return Ok(new { Message = "Heritage Stay and its entire media gallery were permanently purged from Cloudinary storage." });
         }
 
         // 6. GET DELETED: جلب النزل الممسوحة بأمان تام ومنع كراش الـ SqlNullValueException

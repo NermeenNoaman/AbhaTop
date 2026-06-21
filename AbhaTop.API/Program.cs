@@ -24,7 +24,6 @@ var builder = WebApplication.CreateBuilder(args);
 // 1. Database Configuration
 // ==========================================
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-
 builder.Services.AddHangfire(config => config.UseSqlServerStorage(connectionString));
 builder.Services.AddHangfireServer();
 
@@ -79,7 +78,9 @@ builder.Services.AddAuthentication(options =>
         {
             var accessToken = context.Request.Query["access_token"];
             var path = context.HttpContext.Request.Path;
-            if (!string.IsNullOrEmpty(accessToken) && (path.StartsWithSegments("/chatHub") || path.StartsWithSegments("/api/api/chatHub")))
+
+            // ✅ تم تنظيف الفحص هنا ليعتمد على المسار الموحد والصحيح فقط
+            if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/chatHub"))
             {
                 context.Token = accessToken;
             }
@@ -161,18 +162,17 @@ var app = builder.Build();
 // 6. Middleware Pipeline Order (CRITICAL)
 // ==========================================
 app.UseSwagger();
-app.UseSwaggerUI(c => c.SwaggerEndpoint("v1/swagger.json", "AbhaTop API v1"));
-
+app.UseSwaggerUI(c => {
+    c.SwaggerEndpoint("v1/swagger.json", "AbhaTop API v1");
+});
 app.UseStaticFiles(); // تشغيل الـ wwwroot الافتراضي
 
 // ─── تأمين تتبع مسار الفولدر المادي للصور أونلاين ───
 var contentRoot = app.Environment.ContentRootPath;
 var uploadsPath = Path.Combine(contentRoot, "wwwroot", "uploads");
-
 if (!Directory.Exists(uploadsPath)) uploadsPath = Path.Combine(contentRoot, "uploads");
 if (!Directory.Exists(uploadsPath)) Directory.CreateDirectory(uploadsPath);
 
-// ✅ النسخة النظيفة: تم إزالة التكرار تماماً لمنع الـ 404 والـ Static Files Crash
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(uploadsPath),
@@ -181,26 +181,28 @@ app.UseStaticFiles(new StaticFileOptions
 
 app.UseRouting();
 app.UseCors("AllowReactApp");
-
 app.UseAuthentication();
 app.UseAuthorization();
 
+// ==========================================
+// 7. Controller & Hub Mapping
+// ==========================================
 app.MapControllers();
 
-// ✅ النسخة المصححة: الـ Hub صريح بـ /chatHub وبدون دبل روتينج ليطابق الفرونت إند تماماً أونلاين
+// ✅ النسخة النظيفة: تم إزالة التكرار، وبقى مسار الشات موحد وصريح ومطابق للفرونت إند مية بالمية
 app.MapHub<ChatHub>("/chatHub", options =>
 {
     options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.LongPolling;
 });
-app.MapHub<ChatHub>("chatHub");
 
-app.UseHangfireDashboard("/api/api/hangfire");
+// ✅ النسخة النظيفة: تم إزالة تكرار مسار الهانج فاير المكسور وبقى المسار الافتراضي والنظيف
 app.UseHangfireDashboard("/hangfire");
 
-using (var scope = app.Services.CreateScope())
-{
-    try { RecurringJob.AddOrUpdate<BookingReminderJob>("booking-reminder-job", job => job.ExecuteAsync(), Cron.Daily); }
-    catch (Exception ex) { Console.WriteLine($"❌ BookingReminderJob registration failed: {ex.Message}"); }
-}
+RecurringJob.AddOrUpdate<BookingReminderJob>(
+    "booking-reminder-job",
+    job => job.ExecuteAsync(),
+    //"* * * * *" // ← غيريها لـ Cron.Daily بعد التست
+    Cron.Daily
+);
 
 app.Run();

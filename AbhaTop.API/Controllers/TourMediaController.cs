@@ -106,7 +106,7 @@ namespace AbhaTop.API.Controllers
             return Ok(dtos);
         }
 
-        // 4. تعديل بيانات ملف ميديا أو استبدال الصورة/الفيديو بالكامل (تم قفل الثغرة والتنظيف الفوري)
+        // 4. تعديل بيانات ملف ميديا أو استبدال الصورة/الفيديو بالكامل (🎯 تم التأمين والتنظيف الفوري)
         [HttpPut("update/{mediaId:int}")]
         [Authorize(Roles = "TourGuide")]
         public async Task<IActionResult> UpdateMedia(int mediaId, [FromForm] CreateTourMediaDto dto)
@@ -120,19 +120,21 @@ namespace AbhaTop.API.Controllers
             if (guide == null || media.GuideId != guide.GuideId)
                 return Forbid("ليس لديك صلاحية لتعديل هذا الملف.");
 
-            // الاحتفاظ بالمسار والنوع القديم لتنظيف الهارد أو الكلاود
-            string oldMediaUrl = media.Photo;
+            // 🎯 تأمين قفش رابط الميديا الحالي والنوع قبل التعديل لمنع الـ NullReferenceException
+            string oldMediaUrl = media.Photo ?? "";
             MediaType oldMediaType = media.MediaType;
 
             media.Title = dto.Title;
             media.Description = dto.Description;
 
-            // 🎯 التعديل السحري: لو المرشد رفع ملف ميديا جديد، طيّر القديم فوراّ ونزّل مكانه الجديد
+            // لو المرشد رفع ملف ميديا جديد، طيّر القديم فوراً ونزّل مكانه الجديد
             if (dto.File != null && dto.File.Length > 0)
             {
-                if (!string.IsNullOrEmpty(oldMediaUrl))
+                // 💡 التعديل السحري: طرد الميديا القديمة لو كانت مرفوعة أونلاين فعلياً على كلاوديناري
+                if (!string.IsNullOrEmpty(oldMediaUrl) && oldMediaUrl.Contains("cloudinary.com"))
                 {
-                    if (oldMediaType == MediaType.Video)
+                    // فحص مزدوج بناءً على الـ Enum وبناءً على المسار الفعلي لضمان أعلى استقرار
+                    if (oldMediaType == MediaType.Video || oldMediaUrl.Contains("/video/") || oldMediaUrl.Contains("AbhaTop_Videos"))
                         await _fileUpload.DeleteVideoAsync(oldMediaUrl);
                     else
                         await _fileUpload.DeleteImageAsync(oldMediaUrl);
@@ -156,7 +158,7 @@ namespace AbhaTop.API.Controllers
             return Ok(new { Message = "تم تحديث بيانات وملف الميديا بنجاح وجاري المزامنة.", Data = _mapper.Map<TourMediaResponseDto>(media) });
         }
 
-        // 5. مسح ملف من المعرض نهائياً وتنظيف السيرفر
+        // 5. مسح ملف من المعرض نهائياً وتنظيف السيرفر السحابي
         [HttpDelete("delete/{mediaId:int}")]
         [Authorize(Roles = "TourGuide,Admin")]
         public async Task<IActionResult> DeleteMedia(int mediaId)
@@ -173,17 +175,19 @@ namespace AbhaTop.API.Controllers
                     return Forbid("ليس لديك صلاحية لحذف هذا الملف من معرض مرشد آخر.");
             }
 
-            if (!string.IsNullOrEmpty(media.Photo))
+            // 💡 التعديل السحري: تدمير الملف الفيزيائي من كلاوديناري فوراً لو الرابط ينتمي له فعلياً
+            if (!string.IsNullOrEmpty(media.Photo) && media.Photo.Contains("cloudinary.com"))
             {
-                if (media.MediaType == MediaType.Video)
+                if (media.MediaType == MediaType.Video || media.Photo.Contains("/video/") || media.Photo.Contains("AbhaTop_Videos"))
                     await _fileUpload.DeleteVideoAsync(media.Photo);
                 else
                     await _fileUpload.DeleteImageAsync(media.Photo);
             }
 
+            // حذف السجل نهائياً من قاعدة البيانات
             _tourPhotoRepo.Delete(media);
 
             return Ok(new { Message = "تم حذف الملف نهائياً من المعرض ومن السيرفر المضيف بنجاح." });
         }
     }
-}
+    }

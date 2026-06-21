@@ -89,6 +89,19 @@ public class ReminderRepository : IReminderRepository
             .ToListAsync();
     }
 
+    // ReminderRepository
+    public async Task<Booking?> GetBookingByNumberAsync(int bookingNumber)
+    {
+        return await _context.Bookings
+            .Include(b => b.User)
+            .Include(b => b.BookingDetails)
+                .ThenInclude(bd => bd.Guide)
+                    .ThenInclude(g => g!.User)
+            .Include(b => b.BookingReminders)
+            .Include(b => b.ReviewToken)
+            .FirstOrDefaultAsync(b => b.BookingNumber == bookingNumber);
+    }
+
     public async Task SaveChangesAsync()
     {
         await _context.SaveChangesAsync();

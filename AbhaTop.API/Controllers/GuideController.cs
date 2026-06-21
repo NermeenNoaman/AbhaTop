@@ -40,14 +40,44 @@ namespace AbhaTop.API.Controllers
             _mapper = mapper;
         }
 
-        // 1. فحص حالة المستخدم (للتوجيه في الفرونت إند)
+        // 1. فحص حالة المستخدم ديناميكياً ودعم الاشتراكات السنوية وتجديدها (🎯 تحصين ضد انتهاء السنة)
         [Authorize]
         [HttpGet("check-my-status")]
         public async Task<IActionResult> CheckMyStatus()
         {
             var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
             var userRoles = User.FindAll(ClaimTypes.Role).Select(r => r.Value).ToList();
+            var today = DateOnly.FromDateTime(DateTime.Today);
 
+            // جلب بيانات المرشد الفعلي إن وجدت
+            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
+
+            // 🎯 الفحص الأمني السنوي: لو المرشد مسجل مسبقاً واشتراكه السنوي انتهى (عدى سنة)
+            if (guide != null && guide.SubscriptionExpiry != null && guide.SubscriptionExpiry < today && !guide.IsDeleted)
+            {
+                // 1. تصفير التواريخ والحالة فوراً لإجباره على التجديد
+                guide.StartSubscription = null;
+                guide.SubscriptionExpiry = null;
+                guide.IsApproved = false;
+                guide.Status = false; // يصبح غير متاح في البحث
+                _context.Guides.Update(guide);
+                await _context.SaveChangesAsync();
+
+                // 2. قراءة إعدادات النظام الحالية لمعرفة هل الدفع مطلوب أم مجاني حالياً
+                var settings = await _context.SystemSettings.FirstOrDefaultAsync();
+                bool isPaymentRequired = settings != null && settings.GuideSubscriptionFee > 0;
+
+                if (isPaymentRequired)
+                {
+                    return Ok(new { status = "NeedPayment", redirectTo = "/payment", message = "انتهت صلاحية اشتراكك السنوي، يرجى سداد رسوم التجديد." });
+                }
+                else
+                {
+                    return Ok(new { status = "NeedData", redirectTo = "/complete-profile", message = "انتهى اشتراكك السنوي، يرجى تفعيل التجديد المجاني." });
+                }
+            }
+
+            // الفلو الطبيعي للرولز في حال كان الاشتراك ساري وممتاز:
             if (userRoles.Contains("Tourist"))
                 return Ok(new { status = "Tourist", redirectTo = "/home" });
 
@@ -56,14 +86,15 @@ namespace AbhaTop.API.Controllers
 
             if (userRoles.Contains("Pending"))
             {
-                var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
-
                 if (guide == null || string.IsNullOrEmpty(guide.Tourismlicense))
                 {
                     return Ok(new { status = "NeedData", redirectTo = "/complete-profile" });
                 }
 
-                if (guide.StartSubscription == null)
+                var systemSettings = await _context.SystemSettings.FirstOrDefaultAsync();
+                bool isPaymentRequired = systemSettings != null && systemSettings.GuideSubscriptionFee > 0;
+
+                if (isPaymentRequired && guide.StartSubscription == null)
                 {
                     return Ok(new { status = "NeedPayment", redirectTo = "/payment" });
                 }
@@ -73,55 +104,79 @@ namespace AbhaTop.API.Controllers
 
             return BadRequest(new { Message = "Role not recognized" });
         }
-
-        // 2. إكمال بيانات المرشد (تنظيف المستندات القديمة عند رفع الجديد)
+        // 2. إكمال بيانات المرشد (🎯 نسخة مؤمنة 100% ضد الكراش 500 وتحتوي على معالجة الأخطاء)
         [Authorize]
         [HttpPost("complete-profile")]
         public async Task<IActionResult> CompleteProfile([FromForm] GuideCreateDTO dto)
         {
-            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier).Value);
-            var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
-
-            if (guide == null)
+            try
             {
-                guide = new Guide { UserId = userId };
-                _context.Guides.Add(guide);
+                var userIdString = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(userIdString)) return Unauthorized("المستخدم غير معرف.");
+                int userId = int.Parse(userIdString);
+
+                var guide = await _context.Guides.FirstOrDefaultAsync(g => g.UserId == userId);
+
+                if (guide == null)
+                {
+                    guide = new Guide
+                    {
+                        UserId = userId,
+                        IsApproved = false,
+                        Status = false,
+                        IsDeleted = false
+                    };
+                    _context.Guides.Add(guide);
+                    await _context.SaveChangesAsync(); // حفظ أولي لتوليد السجل بأمان
+                }
+
+                // تحديث النصوص الأساسية بأمان
+                if (dto != null)
+                {
+                    guide.NameAr = !string.IsNullOrEmpty(dto.NameAr) ? dto.NameAr : (guide.NameAr ?? "");
+                    guide.NameEn = !string.IsNullOrEmpty(dto.NameEn) ? dto.NameEn : (guide.NameEn ?? "");
+                    guide.BioAr = !string.IsNullOrEmpty(dto.BioAr) ? dto.BioAr : (guide.BioAr ?? "");
+                    guide.BioEn = !string.IsNullOrEmpty(dto.BioEn) ? dto.BioEn : (guide.BioEn ?? "");
+                    guide.Tourismlicense = !string.IsNullOrEmpty(dto.Tourismlicense) ? dto.Tourismlicense : (guide.Tourismlicense ?? "");
+                    guide.IDnumber = !string.IsNullOrEmpty(dto.IDnumber) ? dto.IDnumber : (guide.IDnumber ?? "");
+
+                    // تأمين وتحديث الصورة الشخصية
+                    if (dto.ProfilePhoto != null && dto.ProfilePhoto.Length > 0)
+                    {
+                        if (!string.IsNullOrEmpty(guide.ProfilePhoto) && guide.ProfilePhoto.Contains("cloudinary.com"))
+                            await _fileUpload.DeleteImageAsync(guide.ProfilePhoto);
+
+                        guide.ProfilePhoto = await _fileUpload.UploadImageAsync(dto.ProfilePhoto);
+                    }
+
+                    // تأمين وتحديث ملف الرخصة PDF
+                    if (dto.TourismlicensePDF != null && dto.TourismlicensePDF.Length > 0)
+                    {
+                        if (!string.IsNullOrEmpty(guide.TourismlicensePDF) && guide.TourismlicensePDF.Contains("cloudinary.com"))
+                            await _fileUpload.DeleteImageAsync(guide.TourismlicensePDF);
+
+                        guide.TourismlicensePDF = await _fileUpload.UploadImageAsync(dto.TourismlicensePDF);
+                    }
+
+                    // تأمين الـ Multi-Select والـ Arrays من الكراش الصامت مية بالمية
+                    guide.LanguagesAr = (dto.LanguagesAr != null && dto.LanguagesAr.Any()) ? string.Join(", ", dto.LanguagesAr) : (guide.LanguagesAr ?? "");
+                    guide.LanguagesEn = (dto.LanguagesEn != null && dto.LanguagesEn.Any()) ? string.Join(", ", dto.LanguagesEn) : (guide.LanguagesEn ?? "");
+                    guide.CoverageAreaAr = (dto.CoverageAreaAr != null && dto.CoverageAreaAr.Any()) ? string.Join(", ", dto.CoverageAreaAr) : (guide.CoverageAreaAr ?? "");
+                    guide.CoverageAreaEn = (dto.CoverageAreaEn != null && dto.CoverageAreaEn.Any()) ? string.Join(", ", dto.CoverageAreaEn) : (guide.CoverageAreaEn ?? "");
+                    guide.SpecializationsAr = (dto.SpecializationsAr != null && dto.SpecializationsAr.Any()) ? string.Join(", ", dto.SpecializationsAr) : (guide.SpecializationsAr ?? "");
+                    guide.SpecializationsEn = (dto.SpecializationsEn != null && dto.SpecializationsEn.Any()) ? string.Join(", ", dto.SpecializationsEn) : (guide.SpecializationsEn ?? "");
+                }
+
+                _context.Guides.Update(guide);
+                await _context.SaveChangesAsync();
+
+                return Ok(new { Message = "تم حفظ التعديلات بنجاح ونظام التخزين تم تحديثه." });
             }
-
-            if (!string.IsNullOrEmpty(dto.NameAr)) guide.NameAr = dto.NameAr;
-            if (!string.IsNullOrEmpty(dto.NameEn)) guide.NameEn = dto.NameEn;
-            if (!string.IsNullOrEmpty(dto.BioAr)) guide.BioAr = dto.BioAr;
-            if (!string.IsNullOrEmpty(dto.BioEn)) guide.BioEn = dto.BioEn;
-            if (!string.IsNullOrEmpty(dto.Tourismlicense)) guide.Tourismlicense = dto.Tourismlicense;
-            if (!string.IsNullOrEmpty(dto.IDnumber)) guide.IDnumber = dto.IDnumber;
-
-            // تنظيف ملف الصورة الشخصية القديمة من السيرفر قبل استبدالها
-            if (dto.ProfilePhoto != null)
+            catch (Exception ex)
             {
-                if (!string.IsNullOrEmpty(guide.ProfilePhoto))
-                    await _fileUpload.DeleteImageAsync(guide.ProfilePhoto);
-
-                guide.ProfilePhoto = await _fileUpload.UploadImageAsync(dto.ProfilePhoto);
+                // إرجاع تفاصيل الخطأ الحقيقية للـ Console بدلاً من الـ 500 المبهمة
+                return StatusCode(500, new { Message = "فشل السيرفر في معالجة البروفايل داخلياً", Error = ex.Message, Inner = ex.InnerException?.Message });
             }
-
-            // تنظيف ملف رخصة السياحة القديمة الـ PDF قبل استبدالها
-            if (dto.TourismlicensePDF != null)
-            {
-                if (!string.IsNullOrEmpty(guide.TourismlicensePDF))
-                    await _fileUpload.DeleteImageAsync(guide.TourismlicensePDF);
-
-                guide.TourismlicensePDF = await _fileUpload.UploadImageAsync(dto.TourismlicensePDF);
-            }
-
-            guide.LanguagesAr = dto.LanguagesAr != null ? string.Join(", ", dto.LanguagesAr) : guide.LanguagesAr;
-            guide.LanguagesEn = dto.LanguagesEn != null ? string.Join(", ", dto.LanguagesEn) : guide.LanguagesEn;
-            guide.CoverageAreaAr = dto.CoverageAreaAr != null ? string.Join(", ", dto.CoverageAreaAr) : guide.CoverageAreaAr;
-            guide.CoverageAreaEn = dto.CoverageAreaEn != null ? string.Join(", ", dto.CoverageAreaEn) : guide.CoverageAreaEn;
-            guide.SpecializationsAr = dto.SpecializationsAr != null ? string.Join(", ", dto.SpecializationsAr) : guide.SpecializationsAr;
-            guide.SpecializationsEn = dto.SpecializationsEn != null ? string.Join(", ", dto.SpecializationsEn) : guide.SpecializationsEn;
-
-            await _context.SaveChangesAsync();
-            return Ok(new { Message = "تم حفظ التعديلات بنجاح ونظام التخزين تم تحديثه." });
         }
 
         // 3. جلب بيانات بروفايل المرشد الحالي
@@ -296,38 +351,41 @@ namespace AbhaTop.API.Controllers
             return Ok(new { isAvailable = guide.Status, Message = (bool)guide.Status ? "أنت الآن متاح" : "أنت الآن مشغول" });
         }
 
-        // 6. فلتر المرشدين (استبعاد المحذوفين)
+        // 6. فلتر المرشدين (🎯 تحصين حديدي: استبعاد المعلقين والمشغولين والمحذوفين فوراً)
         [HttpGet("filter-guides")]
         public async Task<IActionResult> FilterGuides([FromQuery] GuideQueryParameters parameters)
         {
             var result = await _guideRepository.GetAllAsync(parameters);
 
-            var data = result.Data.Select(g => new Guide
-            {
-                GuideId = g.GuideId,
-                NameAr = g.NameAr,
-                NameEn = g.NameEn,
-                ProfilePhoto = g.ProfilePhoto,
-                Status = g.Status
-            });
+            // الفلتر السحري: نأخذ فقط المرشدين المقبولين رسمياً والمتاحين للعمل والغير محذوفين
+            var data = result.Data
+                .Where(g => g.IsApproved == true && g.Status == true && g.IsDeleted == false)
+                .Select(g => new Guide
+                {
+                    GuideId = g.GuideId,
+                    NameAr = g.NameAr,
+                    NameEn = g.NameEn,
+                    ProfilePhoto = g.ProfilePhoto,
+                    Status = g.Status
+                }).ToList();
 
             return Ok(new
             {
-                result.TotalCount,
-                TotalPages = (int)Math.Ceiling(result.TotalCount / (double)result.PageSize),
+                TotalCount = data.Count, // تحديث العدد الفعلي بعد الفلترة الصارمة
+                TotalPages = (int)Math.Ceiling(data.Count / (double)result.PageSize),
                 result.PageNumber,
                 result.PageSize,
                 Data = data
             });
         }
 
-        // 7. جلب كل المرشدين (استبعاد المحذوفين)
+        // 7. جلب كل المرشدين (🎯 تأمين صفحة السائح لمنع ظهور أي حساب قيد الانتظار)
         [AllowAnonymous]
         [HttpGet("all-guides")]
         public async Task<IActionResult> GetAllGuides()
         {
             var result = await _context.Guides
-                .Where(g => g.IsApproved == true && g.IsDeleted == false)
+                .Where(g => g.IsApproved == true && g.Status == true && g.IsDeleted == false) // 🔒 الشرط الثلاثي القاطع
                 .Select(g => new {
                     g.GuideId,
                     g.NameAr,
@@ -339,7 +397,7 @@ namespace AbhaTop.API.Controllers
             return Ok(result);
         }
 
-        // 8. حذف وإيقاف حساب المرشد (Soft Delete مع مسح ملفاته الفيزيائية فوراً لتوفير المساحة)
+        // 8. حذف وإيقاف حساب المرشد (Soft Delete مع تدمير واجهاته وملفاته الفيزيائية فوراً 🔒)
         [Authorize(Roles = "Admin")]
         [HttpDelete("admin-delete-guide/{guideId}")]
         public async Task<IActionResult> AdminDeleteGuide(int guideId)
@@ -347,16 +405,52 @@ namespace AbhaTop.API.Controllers
             var guide = await _context.Guides.FirstOrDefaultAsync(g => g.GuideId == guideId);
             if (guide == null) return NotFound(new { Message = "المرشد غير موجود" });
 
-            // تنظيف وطرد الصور والملفات الشخصية ورخصة السياحة تماماً من الهارد ديسك لمنع كتل المساحة الفائضة
-            if (!string.IsNullOrEmpty(guide.ProfilePhoto))
+            // 1. تنظيف وطرد الصورة الشخصية ورخصة السياحة التابعين للمرشد من كلاوديناري
+            if (!string.IsNullOrEmpty(guide.ProfilePhoto) && guide.ProfilePhoto.Contains("cloudinary.com"))
                 await _fileUpload.DeleteImageAsync(guide.ProfilePhoto);
 
-            if (!string.IsNullOrEmpty(guide.TourismlicensePDF))
+            if (!string.IsNullOrEmpty(guide.TourismlicensePDF) && guide.TourismlicensePDF.Contains("cloudinary.com"))
                 await _fileUpload.DeleteImageAsync(guide.TourismlicensePDF);
 
+            // 2. 🎯 التعديل السحري 1: لف وتطهير ألبوم صور جولات المرشد (TourPhotos) من السحاب تماماً
+            var tourPhotos = await _tourPhotoRepo.GetByGuideIdAsync(guideId);
+            if (tourPhotos != null && tourPhotos.Any())
+            {
+                foreach (var media in tourPhotos)
+                {
+                    if (!string.IsNullOrEmpty(media.Photo) && media.Photo.Contains("cloudinary.com"))
+                    {
+                        if (media.MediaType == MediaType.Video || media.Photo.Contains("/video/") || media.Photo.Contains("AbhaTop_Videos"))
+                            await _fileUpload.DeleteVideoAsync(media.Photo);
+                        else
+                            await _fileUpload.DeleteImageAsync(media.Photo);
+                    }
+                    _tourPhotoRepo.Delete(media);
+                }
+            }
+
+            // 3. 🎯 التعديل السحري 2: إيقاف وحذف جميع وجهات وعروض المرشد (Destinations) تلقائياً لمنع الحجوزات المكسورة
+            var guideDestinations = await _context.Destinations.Where(d => d.GuideId == guideId && !d.IsDeleted).ToListAsync();
+            foreach (var dest in guideDestinations)
+            {
+                // تنظيف الصورة الرئيسية للوجهة سحابياً لتوفير المساحة
+                if (!string.IsNullOrEmpty(dest.MainPhoto) && dest.MainPhoto.Contains("cloudinary.com"))
+                {
+                    if (dest.MainPhoto.Contains("/video/") || dest.MainPhoto.Contains("AbhaTop_Videos"))
+                        await _fileUpload.DeleteVideoAsync(dest.MainPhoto);
+                    else
+                        await _fileUpload.DeleteImageAsync(dest.MainPhoto);
+                }
+
+                dest.IsDeleted = true;
+                dest.MainPhoto = null; // تصفير المسار المعلق بالملي
+            }
+
+            // 4. تصفير خانات المرشد وحظره
             guide.IsDeleted = true;
             guide.Status = false;
-            guide.ProfilePhoto = null;      // تصفير الخانات في الداتابيز للإحصائيات النظيفة مية بالمية
+            guide.IsApproved = false;
+            guide.ProfilePhoto = null;
             guide.TourismlicensePDF = null;
 
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == guide.UserId);
@@ -366,11 +460,11 @@ namespace AbhaTop.API.Controllers
             }
 
             await _context.SaveChangesAsync();
-            return Ok(new { Message = "تم إيقاف حساب المرشد، وإخفاؤه، وتدمير ملفاته المرفوعة من الهارد التخزيني بنجاح." });
+            return Ok(new { Message = "تم إيقاف حساب المرشد، وحذف جميع وجهاته السياحية وعروضه، وتدمير كافة ميزانياته وملفاته من السحاب بنجاح." });
         }
 
 
-        // 9. تعديل المرشد لبياناته بنفسه (مصححة وصفر أخطاء بيلد 100%)
+        // 9. تعديل المرشد لبياناته بنفسه (🎯 تم إضافة تعديل رقم وملف رخصة السياحة بأمان تام)
         [Authorize(Roles = "TourGuide")]
         [HttpPut("update-my-profile")]
         public async Task<IActionResult> UpdateMyProfile([FromForm] GuideCreateDTO dto)
@@ -380,11 +474,14 @@ namespace AbhaTop.API.Controllers
 
             if (guide == null || guide.IsDeleted) return NotFound();
 
-            // 1. تحديث النصوص الأساسية بأمان
+            // 1. تحديث النصوص الأساسية ورقم الرخصة بأمان
             guide.NameAr = !string.IsNullOrEmpty(dto.NameAr) ? dto.NameAr : guide.NameAr;
             guide.NameEn = !string.IsNullOrEmpty(dto.NameEn) ? dto.NameEn : guide.NameEn;
             guide.BioAr = !string.IsNullOrEmpty(dto.BioAr) ? dto.BioAr : guide.BioAr;
             guide.BioEn = !string.IsNullOrEmpty(dto.BioEn) ? dto.BioEn : guide.BioEn;
+
+            // 🎯 التعديل السحري: قفش وتحديث رقم رخصة السياحة الجديد فوراً منعاً للارتداد للرقم القديم
+            guide.Tourismlicense = !string.IsNullOrEmpty(dto.Tourismlicense) ? dto.Tourismlicense : guide.Tourismlicense;
 
             // 2. تحديث اللغات (Ar & En) عبر الـ Multi-Select الممرر كلستة
             if (dto.LanguagesAr != null && dto.LanguagesAr.Any()) guide.LanguagesAr = string.Join(", ", dto.LanguagesAr);
@@ -401,7 +498,7 @@ namespace AbhaTop.API.Controllers
             // 5. تأمين وتحديث الصورة الشخصية من الـ DTO مباشرة وحذف المخلفات القديمة
             if (dto.ProfilePhoto != null)
             {
-                if (!string.IsNullOrEmpty(guide.ProfilePhoto) && guide.ProfilePhoto != "default_guide.jpg")
+                if (!string.IsNullOrEmpty(guide.ProfilePhoto) && guide.ProfilePhoto != "default_guide.jpg" && guide.ProfilePhoto.Contains("cloudinary.com"))
                 {
                     await _fileUpload.DeleteImageAsync(guide.ProfilePhoto);
                 }
@@ -409,10 +506,20 @@ namespace AbhaTop.API.Controllers
                 guide.ProfilePhoto = await _fileUpload.UploadImageAsync(dto.ProfilePhoto);
             }
 
-            await _context.SaveChangesAsync();
-            return Ok(new { Message = "تم تحديث بروفايلك بنجاح!" });
-        }
+            // 🎯 التعديل السحري الإضافي: السماح للمرشد بتحديث ملف الـ PDF الخاص برخصته وطرد الملف القديم من السحاب
+            if (dto.TourismlicensePDF != null)
+            {
+                if (!string.IsNullOrEmpty(guide.TourismlicensePDF) && guide.TourismlicensePDF.Contains("cloudinary.com"))
+                {
+                    await _fileUpload.DeleteImageAsync(guide.TourismlicensePDF);
+                }
 
+                guide.TourismlicensePDF = await _fileUpload.UploadImageAsync(dto.TourismlicensePDF);
+            }
+
+            await _context.SaveChangesAsync();
+            return Ok(new { Message = "تم تحديث بروفايلك ورخصتك السياحية بنجاح!" });
+        }
 
 
         // 10. إحصائيات التقييم
@@ -494,20 +601,28 @@ namespace AbhaTop.API.Controllers
         }
 
         [HttpDelete("{guideId:int}/media/{mediaId:int}")]
+        [Authorize(Roles = "TourGuide")] // تأكدي من بقاء الـ Authorization لو مطلوب
         public async Task<IActionResult> DeleteMedia(int guideId, int mediaId)
         {
             var media = await _tourPhotoRepo.GetByIdAsync(mediaId);
             if (media == null || media.GuideId != guideId)
                 return NotFound("Media not found.");
 
-            if (media.MediaType == MediaType.Video)
-                await _fileUpload.DeleteVideoAsync(media.Photo);
-            else
-                await _fileUpload.DeleteImageAsync(media.Photo);
+            // 💡 التعديل السحري: طرد الميديا فيزيائياً من كلاوديناري لو الرابط ينتمي له فعلياً
+            if (!string.IsNullOrEmpty(media.Photo) && media.Photo.Contains("cloudinary.com"))
+            {
+                // فحص مزدوج: بناءً على الـ Enum أو بناءً على الكلمات المفتاحية في المسار نفسه لضمان الأمان التام
+                if (media.MediaType == MediaType.Video || media.Photo.Contains("/video/") || media.Photo.Contains("AbhaTop_Videos"))
+                    await _fileUpload.DeleteVideoAsync(media.Photo);
+                else
+                    await _fileUpload.DeleteImageAsync(media.Photo);
+            }
 
+            // حذف السجل النظيف من قاعدة البيانات فوراً
             _tourPhotoRepo.Delete(media);
             return NoContent();
-        }
+        
+    }
     }
 }
 
