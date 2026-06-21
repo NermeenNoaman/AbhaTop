@@ -1,0 +1,1 @@
+import{m as a}from"./index-DJ3leWHw.js";const r=async()=>(await a.get("/Wallet/my-wallet")).data,n=async t=>(await a.post("/Wallet/withdraw",t)).data,i=async()=>(await a.get("/Wallet/admin/pending-requests")).data,o=async t=>(await a.put(`/Wallet/admin/approve-request/${t}`)).data;export{o as a,r as b,i as g,n as s};

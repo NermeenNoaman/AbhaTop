@@ -1,0 +1,1 @@
+import{m as e}from"./index-DJ3leWHw.js";async function a(){return(await e.get("/AdminOrders/pending-orders")).data}async function n(t,r){await e.put(`/AdminOrders/update-status/${t}`,{newStatus:r})}export{a as g,n as u};

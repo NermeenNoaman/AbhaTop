@@ -1,0 +1,25 @@
+/* Import Modern Heritage Fonts — Cairo only (Playfair Display removed) */
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&family=Inter:wght@300;400;500;600&display=swap');
+
+:root {
+  /* Both tokens now point to Cairo so ALL existing var(--font-serif) / var(--font-sans)
+     inline styles automatically render Cairo without touching any JSX component. */
+  --font-serif:  'Cairo', sans-serif;
+  --font-sans:   'Cairo', sans-serif;
+  --font-cairo:  'Cairo', sans-serif;
+  --font-arabic: 'Cairo', sans-serif;
+  --font-logo:   'Cairo', sans-serif;
+}
+
+/* Global nuclear reset — overrides every browser default and Tailwind base */
+*, *::before, *::after {
+  font-family: 'Cairo', sans-serif;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: 'Cairo', sans-serif;
+}
+
+body, p, button, input, select, textarea, label, span, a, li {
+  font-family: 'Cairo', sans-serif;
+}
